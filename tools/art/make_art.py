@@ -85,6 +85,139 @@ def icon_sheet():
         "chars": ["".join(ICONS[name][0] for name in names)]}]})
 
 
+# ---------------------------------------------------------------- the interface: smooth icons, shapes and type
+
+def _stroke(draw, points, width, k):
+    """A round-capped, round-joined line through points given on the 16-unit grid."""
+    scaled = [(x * k, y * k) for x, y in points]
+    draw.line(scaled, fill=255, width=int(width * k), joint="curve")
+    r = width * k / 2
+    for x, y in (scaled[0], scaled[-1]):
+        draw.ellipse([x - r, y - r, x + r, y + r], fill=255)
+
+
+def _ring(draw, cx, cy, radius, width, k, start=0, end=360):
+    box = [(cx - radius) * k, (cy - radius) * k, (cx + radius) * k, (cy + radius) * k]
+    draw.arc(box, start, end, fill=255, width=int(width * k))
+
+
+def smooth_icon(name, k=8):
+    """The same sixteen shapes as the pixel icons, drawn as smooth strokes for the interface's own font."""
+    image = Image.new("L", (16 * k, 16 * k), 0)
+    d = ImageDraw.Draw(image)
+    w = 1.9
+    if name == "idle":
+        _ring(d, 8, 8.5, 5, w, k)
+    elif name == "working":
+        _stroke(d, [(12.5, 14), (7, 8.5)], 2.2, k)
+        d.polygon([(x * k, y * k) for x, y in ((2.2, 6.4), (6.4, 2.2), (10.6, 6.4), (6.4, 10.6))], fill=255)
+    elif name == "blocked":
+        _stroke(d, [(8, 2.8), (8, 9.2)], 2.8, k)
+        d.ellipse([6.4 * k, 12 * k, 9.6 * k, 15.2 * k], fill=255)
+    elif name == "reviewing":
+        _ring(d, 6.8, 6.8, 4.3, w, k)
+        _stroke(d, [(10.2, 10.2), (14, 14)], 2.2, k)
+    elif name == "complete":
+        _stroke(d, [(2.6, 9), (6.4, 12.8), (13.6, 4.4)], 2.3, k)
+    elif name == "unknown":
+        _ring(d, 8, 5.8, 3.4, w, k, 180, 90)
+        _stroke(d, [(8, 9.2), (8, 10.4)], w, k)
+        d.ellipse([6.7 * k, 12.6 * k, 9.3 * k, 15.2 * k], fill=255)
+    elif name == "question":
+        d.rounded_rectangle([1.6 * k, 2.2 * k, 14.4 * k, 11.4 * k], radius=3 * k, outline=255, width=int(w * k))
+        d.polygon([(x * k, y * k) for x, y in ((4, 10.6), (4, 14.8), (8.2, 10.6))], fill=255)
+        for x in (5.4, 8, 10.6):
+            d.ellipse([(x - 0.9) * k, 5.9 * k, (x + 0.9) * k, 7.7 * k], fill=255)
+    elif name == "failed":
+        _stroke(d, [(3.4, 3.9), (12.6, 13.1)], 2.3, k)
+        _stroke(d, [(12.6, 3.9), (3.4, 13.1)], 2.3, k)
+    elif name == "star":
+        d.polygon([(x * k, y * k) for x, y in ((8, 1.5), (9.7, 6.8), (15, 8.5), (9.7, 10.2), (8, 15.5), (6.3, 10.2), (1, 8.5), (6.3, 6.8))], fill=255)
+    elif name == "link":
+        _ring(d, 5.6, 6.2, 3.4, w, k)
+        _ring(d, 10.4, 10.8, 3.4, w, k)
+        _stroke(d, [(6.8, 7.4), (9.2, 9.6)], w, k)
+    elif name == "offline":
+        _ring(d, 8, 8.5, 5.2, w, k)
+        _stroke(d, [(3, 3.5), (13, 13.5)], w, k)
+    elif name == "ticket":
+        d.rounded_rectangle([1.6 * k, 4 * k, 14.4 * k, 13 * k], radius=2.2 * k, outline=255, width=int(w * k))
+        _stroke(d, [(5, 8.5), (11, 8.5)], w, k)
+    elif name == "file":
+        d.polygon([(x * k, y * k) for x, y in ((3.4, 1.8), (9.4, 1.8), (12.8, 5.2), (12.8, 15), (3.4, 15))], outline=255, width=int(w * k))
+        _stroke(d, [(5.8, 8.2), (10.4, 8.2)], 1.5, k)
+        _stroke(d, [(5.8, 11.4), (10.4, 11.4)], 1.5, k)
+    elif name == "review":
+        d.rounded_rectangle([1.8 * k, 2.6 * k, 14.2 * k, 14.2 * k], radius=2.4 * k, outline=255, width=int(w * k))
+        _stroke(d, [(4.8, 8.6), (7.2, 11), (11.4, 6)], 1.9, k)
+    elif name == "key":
+        d.rounded_rectangle([2 * k, 2.6 * k, 14 * k, 14.4 * k], radius=2.6 * k, outline=255, width=int(w * k))
+    elif name == "arrow":
+        _stroke(d, [(2.4, 8.5), (13, 8.5)], 2.1, k)
+        _stroke(d, [(8.8, 4.2), (13.2, 8.5), (8.8, 12.8)], 2.1, k)
+    return image.resize((16, 16), Image.LANCZOS)
+
+
+def rounded(size, radius, k=8, outline=0):
+    """A white rounded square with soft edges; `outline` > 0 leaves only a ring that thick."""
+    mask = Image.new("L", (size * k, size * k), 0)
+    d = ImageDraw.Draw(mask)
+    if outline:
+        d.rounded_rectangle([0, 0, size * k - 1, size * k - 1], radius=radius * k, outline=255, width=outline * k)
+    else:
+        d.rounded_rectangle([0, 0, size * k - 1, size * k - 1], radius=radius * k, fill=255)
+    return mask.resize((size, size), Image.LANCZOS)
+
+
+def ui_assets():
+    """
+    Shapes for the interface, drawn once per GUI scale so that a corner is rounded at the screen's own
+    pixels however large the player sets the interface. Each is a nine-slice sprite tinted when drawn.
+    """
+    from PIL import ImageFilter
+    sprites = os.path.join(ASSETS, "textures", "gui", "sprites", "ui")
+    os.makedirs(sprites, exist_ok=True)
+
+    def sprite(name, alpha, border, colour=(255, 255, 255)):
+        image = Image.new("RGBA", alpha.size, colour + (0,))
+        image.putalpha(alpha)
+        image.save(os.path.join(sprites, name + ".png"))
+        write_json(os.path.join(sprites, name + ".png.mcmeta"),
+                   {"gui": {"scaling": {"type": "nine_slice", "width": alpha.size[0], "height": alpha.size[1], "border": border}}})
+
+    for scale in (1, 2, 3, 4):
+        for name, radius in (("panel", 5), ("chip", 3)):
+            r = radius * scale
+            sprite(f"{name}_{scale}", rounded(2 * r + 4, r), r + 1)
+            sprite(f"{name}_ring_{scale}", rounded(2 * r + 4, r, outline=scale), r + 1)
+        # A soft shadow: a dark rounded shape blurred outward, drawn a margin larger than its panel.
+        margin, r = 12 * scale, 5 * scale
+        size = 2 * (margin + r) + 4
+        base = Image.new("L", (size, size), 0)
+        ImageDraw.Draw(base).rounded_rectangle([margin, margin + 2 * scale, size - margin - 1, size - margin - 1 + 2 * scale], radius=r, fill=150)
+        sprite(f"shadow_{scale}", base.filter(ImageFilter.GaussianBlur(5 * scale)), margin + r + 1, colour=(0, 0, 0))
+
+    # Icons for the interface's own font: twice the pixel icons' size and smooth.
+    names = list(ICONS)
+    sheet = Image.new("RGBA", (16 * len(names), 16), (255, 255, 255, 0))
+    for index, name in enumerate(names):
+        glyph = Image.new("RGBA", (16, 16), (255, 255, 255, 0))
+        glyph.putalpha(smooth_icon(name))
+        sheet.paste(glyph, (index * 16, 0))
+    save(sheet, "textures", "font", "icons_smooth.png")
+    font = os.path.join(ASSETS, "font")
+    os.makedirs(font, exist_ok=True)
+    source = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts", "Inter-Medium.ttf")
+    shutil.copyfile(source, os.path.join(font, "inter_medium.ttf"))
+    shutil.copyfile(os.path.join(os.path.dirname(source), "OFL.txt"), os.path.join(font, "inter_medium.OFL.txt"))
+    # The interface's font: Inter for letters, our smooth icons, then the game's own font for anything else.
+    write_json(os.path.join(font, "ui.json"), {"providers": [
+        {"type": "bitmap", "file": MOD + ":font/icons_smooth.png", "ascent": 7, "height": 8, "chars": ["".join(ICONS[name][0] for name in names)]},
+        {"type": "ttf", "file": MOD + ":inter_medium.ttf", "size": 9.5, "oversample": 4.0, "shift": [0.0, 0.5], "skip": ""},
+        {"type": "reference", "id": "minecraft:default"},
+    ]})
+
+
 def stamp(image, name, left, top, colour, scale=1):
     for y, row in enumerate(ICONS[name][1]):
         for x, cell in enumerate(row):
@@ -540,6 +673,7 @@ def main():
     blocks()
     figures()
     pennant()
+    ui_assets()
     mod_icon()
     write_json(os.path.join(ASSETS, "lang", "en_us.json"), WORDS)
     sounds()
