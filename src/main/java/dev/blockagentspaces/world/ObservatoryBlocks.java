@@ -18,18 +18,10 @@ import java.util.Map;
 public final class ObservatoryBlocks {
     private static final Map<String, Block> BLOCKS = new LinkedHashMap<>();
 
-    public static final String DECK = "deck", DECK_INLAY = "deck_inlay", WALL = "wall", BRASS = "brass", BOARD = "board", PLINTH = "plinth";
-    /** One lamp per state; each shows the state's shape and gives off a different amount of light. */
-    public static final String LAMP_IDLE = "lamp_idle", LAMP_WORKING = "lamp_working", LAMP_BLOCKED = "lamp_blocked",
-        LAMP_REVIEWING = "lamp_reviewing", LAMP_COMPLETE = "lamp_complete", LAMP_UNKNOWN = "lamp_unknown";
-
     private ObservatoryBlocks() { }
 
     public static void register() {
-        for (String name : new String[] {DECK, DECK_INLAY, WALL, BOARD, PLINTH}) block(name, 0);
-        block(BRASS, 4);
-        block(LAMP_IDLE, 4); block(LAMP_WORKING, 13); block(LAMP_BLOCKED, 15);
-        block(LAMP_REVIEWING, 11); block(LAMP_COMPLETE, 9); block(LAMP_UNKNOWN, 0);
+        ObservatoryBlockNames.LIGHT.forEach(ObservatoryBlocks::block);
     }
 
     public static Block get(String name) {
