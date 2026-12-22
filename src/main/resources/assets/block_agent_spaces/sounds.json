@@ -1,0 +1,20 @@
+{
+ "failed": {
+  "sounds": [
+   "block_agent_spaces:failed"
+  ],
+  "subtitle": "subtitles.block_agent_spaces.failed"
+ },
+ "finished": {
+  "sounds": [
+   "block_agent_spaces:finished"
+  ],
+  "subtitle": "subtitles.block_agent_spaces.finished"
+ },
+ "needs_you": {
+  "sounds": [
+   "block_agent_spaces:needs_you"
+  ],
+  "subtitle": "subtitles.block_agent_spaces.needs_you"
+ }
+}
