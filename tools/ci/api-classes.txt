@@ -1,0 +1,16 @@
+com.mojang.blaze3d.platform.Window
+net.minecraft.network.chat.FontDescription$Resource
+net.minecraft.network.chat.Component
+net.minecraft.network.chat.MutableComponent
+net.minecraft.client.gui.Font
+net.minecraft.client.gui.components.EditBox
+net.minecraft.client.gui.components.AbstractWidget
+net.minecraft.client.gui.components.AbstractButton
+net.minecraft.client.gui.screens.Screen
+net.minecraft.client.gui.Gui
+net.minecraft.util.Mth
+net.minecraft.util.ARGB
+net.minecraft.world.entity.Display$TextDisplay
+find:assets/minecraft/textures/gui/sprites/widget/button.*
+cat:minecraft.*client.*\.jar!assets/minecraft/textures/gui/sprites/widget/button.png.mcmeta
+cat:minecraft.*client.*\.jar!assets/minecraft/font/default.json
