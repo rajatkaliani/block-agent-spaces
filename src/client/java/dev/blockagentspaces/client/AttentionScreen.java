@@ -24,6 +24,8 @@ final class AttentionScreen extends UiScreen {
     private EditBox reply;
     private String sent = "";
     private int sentTicks;
+    private final LinkRow links = new LinkRow();
+    private int linkRoom() { return links.isEmpty() ? 0 : LinkRow.HEIGHT + 2; }
 
     AttentionScreen(TeamPayloads.Member member) {
         super(Component.literal(member.name() + " needs you"));
@@ -48,7 +50,8 @@ final class AttentionScreen extends UiScreen {
         TeamPayloads.Member m = member();
         String typed = reply == null ? "" : reply.getValue();
         int x = panelX(), w = panelW();
-        int y = panelY() + 34 + promptLines() * 10 + 6;
+        links.set(m == null ? "" : m.needText() + "  " + m.taskTitle(), agentId);
+        int y = panelY() + 34 + promptLines() * 10 + 6 + linkRoom();
         List<String> options = m == null ? List.of() : m.options();
         if (question() && !options.isEmpty()) {
             int bw = Math.max(60, (w - 20 - (options.size() - 1) * 4) / options.size());
@@ -74,7 +77,7 @@ final class AttentionScreen extends UiScreen {
         arrive(g);
         TeamPayloads.Member m = member();
         int x = panelX(), y = panelY(), w = panelW();
-        int h = 34 + promptLines() * 10 + 6 + (question() && m != null && !m.options().isEmpty() ? 26 : 0) + 24 + 26;
+        int h = 34 + promptLines() * 10 + 6 + linkRoom() + (question() && m != null && !m.options().isEmpty() ? 26 : 0) + 24 + 26;
         Ui.panel(g, x, y, w, h);
         Ui.fieldBack(g, reply);
         if (m == null) {
@@ -93,10 +96,13 @@ final class AttentionScreen extends UiScreen {
             String body = !sent.isEmpty() ? sent : m.needsYou() ? m.needText() : "Nothing is waiting on you here any more.";
             Ui.wrapped(g, font, body.isBlank() ? "(the agent gave no details)" : body, x + 10, y + 34, w - 20, sent.isEmpty() ? Ui.TEXT : Ui.GREEN, promptLines());
         }
+        if (!links.isEmpty()) links.draw(g, font, x + 10, y + 34 + promptLines() * 10 + 4, w - 20, mx, my);
         int hy = y + h - 16;
+        if (!links.said().isEmpty()) Ui.text(g, font, Ui.clip(font, links.said(), w - 20), x + 10, hy - 12, Ui.DIM);
         int hx = Ui.key(g, font, "Enter", "Send", x + 10, hy);
         if (question() && m != null && !m.options().isEmpty()) hx = Ui.key(g, font, "1-" + m.options().size(), "Pick", hx, hy);
         hx = Ui.key(g, font, "Tab", "Next", hx, hy);
+        if (!links.isEmpty()) hx = Ui.key(g, font, "Ctrl+O", "Open link", hx, hy);
         Ui.key(g, font, "Esc", "Later", hx, hy);
         super.extractRenderState(g, mx, my, delta);
         settle(g);
@@ -105,12 +111,18 @@ final class AttentionScreen extends UiScreen {
     @Override public boolean keyPressed(KeyEvent event) {
         TeamPayloads.Member m = member();
         if (event.key() == TAB_KEY) { next(); return true; }
+        if (event.key() == com.mojang.blaze3d.platform.InputConstants.KEY_O && event.hasControlDown() && links.openFirst(this)) return true;
         if (event.isConfirmation() && reply != null && !reply.getValue().isBlank()) { send(reply.getValue().trim()); return true; }
         if (question() && m != null && reply != null && reply.getValue().isEmpty()) {
             int index = OPTION_KEYS.indexOf(event.key());
             if (index >= 0 && index < m.options().size()) { answer(m.options().get(index)); return true; }
         }
         return super.keyPressed(event);
+    }
+
+    @Override public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
+        if (event.button() == 0 && links.click(event.x(), event.y(), this)) return true;
+        return super.mouseClicked(event, doubleClick);
     }
 
     private void send(String text) {

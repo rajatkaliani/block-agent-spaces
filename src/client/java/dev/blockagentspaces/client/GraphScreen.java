@@ -25,6 +25,7 @@ import net.minecraft.network.chat.Component;
  * list, so nothing overlaps or runs off the screen however large the graph is.
  */
 final class GraphScreen extends UiScreen {
+    private final LinkRow links = new LinkRow();
     private final Ui.Glide leftGlide = new Ui.Glide(), rightGlide = new Ui.Glide();
     private static final int ROW = 13, TOP = 62, MARGIN = 8, MAX_RESULTS = 200, MAX_LINKS = 150;
     private static GraphScreen active;
@@ -250,7 +251,7 @@ final class GraphScreen extends UiScreen {
         drawRight(g, mx, my);
 
         int x = MARGIN, y = height - 13;
-        String[][] keys = {{"↑↓", "Move"}, {"Enter", inDetail ? "Go there" : browsing() ? "Look inside" : "Step in"}, {"Tab", "Switch side"}, {"Backspace", "Back"}, {"Ctrl+T", "Type"}, {"Esc", "Close"}};
+        String[][] keys = {{"↑↓", "Move"}, {"Enter", inDetail ? "Go there" : browsing() ? "Look inside" : "Step in"}, {"Tab", "Switch side"}, {"Backspace", "Back"}, {"Ctrl+T", "Type"}, {"Ctrl+O", "Open file or link"}, {"Esc", "Close"}};
         for (String[] key : keys) {
             if (x + Ui.width(font, key[0]) + Ui.width(font, key[1]) + 17 > width - MARGIN) break;
             x = Ui.key(g, font, key[0], key[1], x, y);
@@ -330,7 +331,11 @@ final class GraphScreen extends UiScreen {
                 String back = "← " + history.size() + " back";
                 Ui.text(g, font, back, x + w - 6 - Ui.width(font, back), TOP + 5, Ui.FAINT);
             }
-            Ui.text(g, font, Ui.clip(font, node.label(), w - 12), x + 6, TOP + 16, Ui.TEXT);
+            // A file opens in the editor and a ticket's address in the browser, when there is something real to open.
+            links.set(node.label() + "  " + node.id(), "");
+            String name = Ui.clip(font, node.label(), w - 12 - (links.isEmpty() ? 0 : 90));
+            Ui.text(g, font, name, x + 6, TOP + 16, Ui.TEXT);
+            links.draw(g, font, x + 12 + Ui.width(font, name), TOP + 13, w - 18 - Ui.width(font, name), mx, my);
             // The node between what needs it and what it needs.
             GraphIndex.Reach in = index.dependents(focus), out = index.dependencies(focus);
             String left = in.direct() + " use it", right = "uses " + out.direct(), middle = "THIS";
@@ -399,6 +404,7 @@ final class GraphScreen extends UiScreen {
             return true;
         }
         if (key == InputConstants.KEY_T && event.hasControlDown()) { cycleType(); return true; }
+        if (key == InputConstants.KEY_O && event.hasControlDown() && focus >= 0 && links.openFirst(this)) { if (!links.said().isEmpty()) status = links.said(); return true; }
         if (event.isConfirmation()) { enter(); return true; }
         if (key == InputConstants.KEY_BACKSPACE && (inDetail || search.getValue().isEmpty())) {
             if (!history.isEmpty()) {
@@ -454,6 +460,7 @@ final class GraphScreen extends UiScreen {
 
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         double mx = event.x(), my = event.y();
+        if (event.button() == 0 && focus >= 0 && links.click(mx, my, this)) { if (!links.said().isEmpty()) status = links.said(); return true; }
         if (event.button() == 0 && my >= 44 && my < 56) for (Chip chip : chips()) if (mx >= chip.x() && mx < chip.x() + chip.w()) {
             typeFilter = chip.type();
             inDetail = false;

@@ -145,14 +145,28 @@ final class ConversationScreen extends UiScreen {
         drawField(graphics, context.detail(), rightX, panelY + 75, columnWidth, 0xFFBAC2CB, mouseX, mouseY);
 
         Ui.text(graphics, font, goat ? "Chat" : "Conversation", panelX + 10, panelY + 106, 0xFFB8C7D9);
+        // Whatever the latest messages point at (a file, a pull request, a page) can be opened from here.
+        StringBuilder recent = new StringBuilder();
+        for (int i = messages.size() - 1; i >= Math.max(0, messages.size() - 6); i--) recent.append(messages.get(i).body).append("  ");
+        links.set(recent.toString(), context.agentId());
+        links.draw(graphics, font, panelX + 80, panelY + 103, panelWidth - 92, mouseX, mouseY);
         drawMessages(graphics, panelX + 12, panelY + 120, panelWidth - 24, composeY - (panelY + 128));
         drawField(graphics, deliveryStatus, panelX + 10, composeY + 25, panelWidth - 20, 0xFF94A1AF, mouseX, mouseY);
 
         super.extractRenderState(graphics, mouseX, mouseY, delta);
     }
 
+    private final LinkRow links = new LinkRow();
+
+    @Override
+    public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
+        if (event.button() == 0 && links.click(event.x(), event.y(), this)) { if (!links.said().isEmpty()) deliveryStatus = links.said(); return true; }
+        return super.mouseClicked(event, doubleClick);
+    }
+
     @Override
     public boolean keyPressed(KeyEvent event) {
+        if (event.key() == com.mojang.blaze3d.platform.InputConstants.KEY_O && event.hasControlDown() && links.openFirst(this)) { if (!links.said().isEmpty()) deliveryStatus = links.said(); return true; }
         if ((event.key() == ENTER_KEY || event.key() == KEYPAD_ENTER_KEY) && draft != null && !draft.getValue().trim().isEmpty()) {
             send();
             return true;

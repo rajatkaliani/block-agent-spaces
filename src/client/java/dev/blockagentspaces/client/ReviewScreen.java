@@ -22,6 +22,21 @@ final class ReviewScreen extends UiScreen {
     private int fileScroll;
     private boolean showOutput;
     private String refusal = "";
+    private String said = "";
+    /** For each changed file, where it really is on this computer, or null when it is not here to open. */
+    private java.nio.file.Path[] places;
+    private int[] branchBox = new int[4];
+
+    private java.nio.file.Path place(int index) {
+        if (places == null) {
+            places = new java.nio.file.Path[run.files().size()];
+            for (int i = 0; i < places.length; i++) places[i] = Opener.file(run.files().get(i), run.agentId()).orElse(null);
+        }
+        return index >= 0 && index < places.length ? places[index] : null;
+    }
+
+    private java.util.Optional<String> branchPage() { return dev.blockagentspaces.links.Links.branchPage(Opener.repoWeb(), run.branch()); }
+    private int fileRows() { int rows = listRows(), summary = run.summary().isBlank() ? 0 : Math.min(4, Math.max(1, rows / 3)); return rows - summary - (summary > 0 ? 1 : 0); }
 
     ReviewScreen(TeamPayloads.RunDetail run) {
         super(Component.literal("Review " + run.agentName()));
@@ -82,7 +97,12 @@ final class ReviewScreen extends UiScreen {
         } + (run.testSummary().isBlank() ? "" : "  " + run.testSummary());
         Ui.text(g, font, Ui.clip(font, tests, w - 20), x + 10, y + 36, run.tests().equals("PASSED") ? Ui.GREEN : run.tests().equals("FAILED") ? Ui.ALERT : Ui.STONE);
         String where = run.branch().isBlank() ? "no branch reported" : "branch " + run.branch() + (run.commit().isBlank() ? "" : " @ " + run.commit().substring(0, Math.min(8, run.commit().length())));
-        Ui.text(g, font, Ui.clip(font, where, w - 20), x + 10, y + 48, Ui.DIM);
+        String shownWhere = Ui.clip(font, where, w - 20);
+        boolean page = branchPage().isPresent() && !run.branch().isBlank();
+        branchBox = new int[] {x + 10, y + 47, page ? Ui.width(font, shownWhere) : 0, 10};
+        boolean overBranch = page && mx >= branchBox[0] && mx < branchBox[0] + branchBox[2] && my >= branchBox[1] && my < branchBox[1] + 10;
+        Ui.text(g, font, shownWhere, x + 10, y + 48, overBranch ? Ui.TEXT : page ? Ui.TEAL : Ui.DIM);
+        if (overBranch) g.fill(x + 10, y + 57, x + 10 + branchBox[2], y + 58, Ui.TEAL);
 
         int rows = listRows();
         Ui.well(g, x + 6, listTop() - 16, w - 12, rows * 10 + 22);
@@ -98,8 +118,14 @@ final class ReviewScreen extends UiScreen {
             int fileRows = rows - summaryRows - (summaryRows > 0 ? 1 : 0);
             fileScroll = Math.max(0, Math.min(fileScroll, count - fileRows));
             for (int i = fileScroll; i < Math.min(count, fileScroll + fileRows); i++) {
-                Ui.text(g, font, Looks.icon("FILE"), x + 10, listTop() + (i - fileScroll) * 10, Ui.TEAL);
-                Ui.text(g, font, Ui.clip(font, run.files().get(i), w - 34), x + 22, listTop() + (i - fileScroll) * 10, Ui.TEXT);
+                int fy = listTop() + (i - fileScroll) * 10;
+                // A file that is on this computer opens in the editor on a click; one that is not stays plain words.
+                boolean here = place(i) != null;
+                String shown = Ui.clip(font, run.files().get(i), w - 34);
+                boolean over = here && mx >= x + 8 && mx < x + 24 + Ui.width(font, shown) && my >= fy - 1 && my < fy + 9;
+                Ui.text(g, font, Looks.icon("FILE"), x + 10, fy, here ? Ui.TEAL : Ui.STONE);
+                Ui.text(g, font, shown, x + 22, fy, over ? 0xFFFFFFFF : Ui.TEXT);
+                if (over) g.fill(x + 22, fy + 9, x + 22 + Ui.width(font, shown), fy + 10, Ui.TEAL);
             }
             if (count > fileRows) Ui.text(g, font, (fileScroll + 1) + "-" + Math.min(count, fileScroll + fileRows) + " of " + count + " (scroll)", x + w - 110, y + 62, Ui.FAINT);
             if (summaryRows > 0) Ui.wrapped(g, font, run.summary(), x + 10, listTop() + (fileRows + 1) * 10, w - 20, Ui.DIM, summaryRows);
@@ -107,10 +133,13 @@ final class ReviewScreen extends UiScreen {
 
         int hy = y + h - 78;
         if (!refusal.isEmpty()) Ui.text(g, font, Ui.clip(font, refusal, w - 20), x + 10, hy, Ui.ALERT);
+        else if (!said.isEmpty()) Ui.text(g, font, Ui.clip(font, said, w - 20), x + 10, hy, Ui.DIM);
         else if (!decidable()) Ui.text(g, font, Ui.clip(font, next(), w - 20), x + 10, hy, Ui.DIM);
         else Ui.text(g, font, Ui.clip(font, "Accept marks this reviewed. It does not merge; merging " + (run.branch().isBlank() ? "the branch" : run.branch()) + " stays with you.", w - 20), x + 10, hy, Ui.FAINT);
         int ky = y + h - 13;
         int kx = Ui.key(g, font, "O", showOutput ? "Files" : "Output", x + 10, ky);
+        if (!showOutput && run.files().size() > 0 && place(0) != null) kx = Ui.key(g, font, "Click", "Open a file", kx, ky);
+        if (branchPage().isPresent() && !run.branch().isBlank()) kx = Ui.key(g, font, "P", "Pull request page (once you push)", kx, ky);
         Ui.key(g, font, "Esc", "Close", kx, ky);
         super.extractRenderState(g, mx, my, delta);
         settle(g);
@@ -128,8 +157,26 @@ final class ReviewScreen extends UiScreen {
     @Override public boolean keyPressed(KeyEvent event) {
         if (note == null || !note.isFocused()) {
             if (event.key() == InputConstants.KEY_O) { showOutput = !showOutput; fileScroll = 0; return true; }
+            if (event.key() == InputConstants.KEY_P && branchPage().isPresent()) { Opener.askToOpen(this, branchPage().get()); return true; }
         }
         return super.keyPressed(event);
+    }
+
+    @Override public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
+        double mx = event.x(), my = event.y();
+        if (event.button() == 0 && run.found()) {
+            if (branchBox[2] > 0 && mx >= branchBox[0] && mx < branchBox[0] + branchBox[2] && my >= branchBox[1] && my < branchBox[1] + 10 && branchPage().isPresent()) {
+                Opener.askToOpen(this, branchPage().get());
+                return true;
+            }
+            int row = (int) Math.floor((my - listTop() + 1) / 10) + fileScroll;
+            if (!showOutput && my >= listTop() - 1 && row >= fileScroll && row < Math.min(run.files().size(), fileScroll + fileRows()) && mx >= panelX() + 8 && mx < panelX() + panelW() - 8 && place(row) != null) {
+                said = Opener.openFile(place(row), 0);
+                refusal = "";
+                return true;
+            }
+        }
+        return super.mouseClicked(event, doubleClick);
     }
 
     @Override public boolean mouseScrolled(double x, double y, double dx, double dy) {
