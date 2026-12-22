@@ -30,7 +30,7 @@ final class GraphScreen extends UiScreen {
     /** How much of the right side the drawn map takes: 1 is about half, 2 most of it, 0 none. Ctrl+M changes it. */
     private static int mapSize = 1;
     private final Ui.Glide leftGlide = new Ui.Glide(), rightGlide = new Ui.Glide();
-    private static final int ROW = 13, TOP = 62, MARGIN = 8, MAX_RESULTS = 200, MAX_LINKS = 150;
+    private static final int ROW = 13, TOP = 46, MARGIN = 8, MAX_RESULTS = 200, MAX_LINKS = 150;
     private static GraphScreen active;
 
     private enum Kind { HEADER, TEXT, NODE, AGENT }
@@ -66,7 +66,7 @@ final class GraphScreen extends UiScreen {
 
     @Override protected void init() {
         String typed = search == null ? "" : search.getValue();
-        search = Ui.field(font, MARGIN, 21, width - MARGIN * 2, 18, "Type to search. Try a file name, a ticket, type:file or in:src/auth");
+        search = Ui.field(font, MARGIN, 22, width - MARGIN * 2, 18, "Type to search. Try a file name, a ticket, type:file or in:src/auth");
         search.setMaxLength(80);
         search.setValue(typed);
         search.setResponder(value -> { inDetail = false; refreshResults(true); });
@@ -198,25 +198,32 @@ final class GraphScreen extends UiScreen {
     private int bottom() { return height - 20; }
     private int leftRows() { return Math.max(1, (bottom() - TOP - 16) / ROW); }
     private boolean mapShown() { return mapSize > 0 && index.size() > 0 && (focus >= 0 || browsing() && leftSize() > 0); }
-    private int mapTop() { return TOP + (focus >= 0 ? 29 : 6); }
+    private int mapTop() { return TOP + (focus >= 0 ? 19 : 5); }
     private int mapHeight() {
         if (!mapShown()) return 0;
         int room = bottom() - mapTop() - 8;
-        return Math.max(54, Math.min(mapSize == 2 ? room - 3 * ROW : 190, room * (mapSize == 2 ? 80 : 46) / 100));
+        return Math.max(54, Math.min(mapSize == 2 ? room - 3 * ROW : 190, room * (mapSize == 2 ? 82 : 60) / 100));
     }
     private int detailTop() { return mapTop() + (mapShown() ? mapHeight() + 6 : focus >= 0 ? 4 : 0); }
     private int detailRows() { return Math.max(1, (bottom() - detailTop() - 4) / ROW); }
 
+    private String counts() {
+        GraphAtlas.Atlas atlas = index.atlas();
+        return atlas.truncated() ? "showing " + atlas.nodes().size() + " of " + atlas.totalNodes() + " nodes, " + atlas.edges().size() + " of " + atlas.totalEdges() + " links"
+            : atlas.nodes().size() + " nodes, " + atlas.edges().size() + " links";
+    }
+    private int chipsLeft() { return MARGIN + Ui.width(font, "KNOWLEDGE GRAPH") + 8 + Ui.width(font, counts()) + 12; }
+
     private List<Chip> chips() {
         List<Chip> chips = new ArrayList<>();
-        int x = MARGIN;
+        int x = chipsLeft();
         String all = "all " + index.size();
         chips.add(new Chip("", all, x, Ui.width(font, all) + 8));
         x += Ui.width(font, all) + 12;
         for (Map.Entry<String, Integer> entry : index.typeCounts().entrySet()) {
             String label = entry.getKey() + " " + entry.getValue();
             int w = Ui.width(font, label) + 8;
-            if (x + w > width - MARGIN) break;
+            if (x + w > width - MARGIN - 40) break;
             chips.add(new Chip(entry.getKey(), label, x, w));
             x += w + 4;
         }
@@ -243,19 +250,20 @@ final class GraphScreen extends UiScreen {
         super.extractRenderState(g, mx, my, delta);
         GraphAtlas.Atlas atlas = index.atlas();
         Ui.text(g, font, "KNOWLEDGE GRAPH", MARGIN, 8, Ui.BRASS);
-        String counts = atlas.truncated() ? "showing " + atlas.nodes().size() + " of " + atlas.totalNodes() + " nodes, " + atlas.edges().size() + " of " + atlas.totalEdges() + " links"
-            : atlas.nodes().size() + " nodes, " + atlas.edges().size() + " links";
+        String counts = counts();
         int afterTitle = MARGIN + Ui.width(font, "KNOWLEDGE GRAPH") + 8;
         Ui.text(g, font, counts, afterTitle, 8, atlas.truncated() ? Ui.ALERT : Ui.DIM);
-        String state = Ui.clip(font, status, Math.max(20, width - afterTitle - Ui.width(font, counts) - MARGIN * 2));
+        List<Chip> chips = chips();
+        int afterChips = chips.isEmpty() ? chipsLeft() : chips.getLast().x() + chips.getLast().w() + 8;
+        String state = Ui.clip(font, status, Math.max(20, width - afterChips - MARGIN));
         Ui.text(g, font, state, width - MARGIN - Ui.width(font, state), 8, Ui.DIM);
 
-        for (Chip chip : chips()) {
+        for (Chip chip : chips) {
             boolean on = chip.type().equals(typeFilter);
-            boolean over = mx >= chip.x() && mx < chip.x() + chip.w() && my >= 43 && my < 56;
-            Ui.card(g, chip.x(), 43, chip.w(), 13, on ? 0x38FFFFFF : over ? 0x24FFFFFF : Ui.SURFACE);
-            if (on) Ui.frame(g, chip.x(), 43, chip.w(), 13, Ui.BRASS);
-            Ui.text(g, font, chip.label(), chip.x() + 6, 46, on ? Ui.TEXT : chip.type().isEmpty() ? Ui.DIM : typeColour(chip.type()));
+            boolean over = mx >= chip.x() && mx < chip.x() + chip.w() && my >= 5 && my < 18;
+            Ui.card(g, chip.x(), 5, chip.w(), 13, on ? 0x38FFFFFF : over ? 0x24FFFFFF : Ui.SURFACE);
+            if (on) Ui.frame(g, chip.x(), 5, chip.w(), 13, Ui.BRASS);
+            Ui.text(g, font, chip.label(), chip.x() + 6, 8, on ? Ui.TEXT : chip.type().isEmpty() ? Ui.DIM : typeColour(chip.type()));
         }
         drawLeft(g, mx, my);
         drawRight(g, mx, my);
@@ -336,16 +344,19 @@ final class GraphScreen extends UiScreen {
         Ui.panel(g, x, TOP, w, bottom() - TOP);
         if (focus >= 0) {
             GraphAtlas.Node node = index.node(focus);
-            Ui.text(g, font, (node.type().isEmpty() ? "node" : node.type()).toUpperCase(), x + 6, TOP + 5, typeColour(node.type()));
-            if (!history.isEmpty()) {
-                String back = "← " + history.size() + " back";
-                Ui.text(g, font, back, x + w - 6 - Ui.width(font, back), TOP + 5, Ui.FAINT);
-            }
+            String kind = (node.type().isEmpty() ? "node" : node.type()).toUpperCase();
+            Ui.text(g, font, kind, x + 7, TOP + 6, typeColour(node.type()));
+            String back = history.isEmpty() ? "" : "← " + history.size() + " back";
+            Ui.text(g, font, back, x + w - 7 - Ui.width(font, back), TOP + 6, Ui.FAINT);
             // A file opens in the editor and a ticket's address in the browser, when there is something real to open.
             links.set(node.label() + "  " + node.id(), "");
-            String name = Ui.clip(font, node.label(), w - 12 - (links.isEmpty() ? 0 : 90));
-            Ui.text(g, font, name, x + 6, TOP + 16, Ui.TEXT);
-            links.draw(g, font, x + 12 + Ui.width(font, name), TOP + 13, w - 18 - Ui.width(font, name), mx, my);
+            int nameX = x + 13 + Ui.width(font, kind), nameRoom = x + w - 14 - Ui.width(font, back) - nameX;
+            if (links.onlyFile()) links.draw(g, font, nameX - 2, TOP + 3, nameRoom, mx, my);
+            else {
+                String name = Ui.clip(font, node.label(), nameRoom - (links.isEmpty() ? 0 : 90));
+                Ui.text(g, font, name, nameX, TOP + 6, Ui.TEXT);
+                links.draw(g, font, nameX + 6 + Ui.width(font, name), TOP + 3, nameRoom - 6 - Ui.width(font, name), mx, my);
+            }
         }
         if (mapShown()) {
             int mapY = mapTop(), mapH = mapHeight();
@@ -466,7 +477,7 @@ final class GraphScreen extends UiScreen {
             return true;
         }
         if (event.button() == 0 && focus >= 0 && links.click(mx, my, this)) { if (!links.said().isEmpty()) status = links.said(); return true; }
-        if (event.button() == 0 && my >= 44 && my < 56) for (Chip chip : chips()) if (mx >= chip.x() && mx < chip.x() + chip.w()) {
+        if (event.button() == 0 && my >= 5 && my < 18) for (Chip chip : chips()) if (mx >= chip.x() && mx < chip.x() + chip.w()) {
             typeFilter = chip.type();
             inDetail = false;
             refreshResults(true);

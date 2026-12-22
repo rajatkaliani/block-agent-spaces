@@ -43,6 +43,8 @@ final class LinkRow {
     }
 
     boolean isEmpty() { return items.isEmpty(); }
+    /** True when the whole thing is one file that is really here, so the chip can stand in for its name. */
+    boolean onlyFile() { return items.size() == 1 && items.getFirst().file() != null; }
     String said() { return said; }
 
     /** Draws the chips from x, never past x + width. */
@@ -53,7 +55,7 @@ final class LinkRow {
             String icon = Looks.icon(item.file() == null ? "LINK" : "FILE");
             int room = x + width - at - 20;
             if (room < 40) break;
-            String label = Ui.clip(font, item.label(), Math.min(150, room));
+            String label = Ui.clip(font, item.label(), Math.min(220, room));
             int w = Ui.width(font, label) + 20;
             boolean over = mx >= at && mx < at + w && my >= y && my < y + 13;
             Ui.card(g, at, y, w, 13, over ? 0x38FFFFFF : Ui.SURFACE);

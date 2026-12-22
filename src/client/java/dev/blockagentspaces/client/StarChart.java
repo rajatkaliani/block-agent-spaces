@@ -54,13 +54,14 @@ final class StarChart {
     void drawAround(GuiGraphicsExtractor g, Font font, GraphIndex index, int focus, int marked, int x, int y, int w, int h, int mx, int my) {
         spots.clear();
         float step = step();
-        int perSide = Math.max(2, Math.min(9, (h - 22) / 12));
+        int usable = Math.max(10, h - 30);
+        int perSide = Math.max(2, Math.min(9, usable / 11 + 1));
         if (around == null || aroundFocus != focus || aroundLimit != perSide || aroundFor != index.atlas().signature()) {
             around = StarMap.around(index, focus, perSide);
             aroundFocus = focus; aroundLimit = perSide; aroundFor = index.atlas().signature();
         }
-        float cx = x + w / 2f, cy = y + h / 2f + 5;
-        float reach = Math.max(34f, Math.min(w / 2f - 78f, 120f));
+        float cx = x + w / 2f, cy = y + 16 + usable / 2f;
+        float reach = Math.max(30f, Math.min(w / 2f - 92f, 130f));
         int room = (int) (w / 2f - reach - 12);
 
         caption(g, font, around.usedBy().total() == 0 ? "nothing uses this" : around.usedBy().total() + " use this", x + 6, y + 3, false, w);
@@ -76,9 +77,9 @@ final class StarChart {
         for (int i = 0; i < leftNow.size(); i++) thread(g, leftNow.get(i), centre, lit(around.usedBy().shown().get(i), marked, hovered));
         for (int i = 0; i < rightNow.size(); i++) thread(g, centre, rightNow.get(i), lit(around.uses().shown().get(i), marked, hovered));
         // Where it sits: one quiet star above, joined by a fainter thread, because sitting in a folder is not depending on it.
-        if (!around.sits().shown().isEmpty() && h > 70) {
+        if (!around.sits().shown().isEmpty() && h > 80) {
             int parent = around.sits().shown().getFirst();
-            float[] at = settle(parent, cx, y + 16, cx, cy, step);
+            float[] at = settle(parent, cx, y + 17, cx, cy, step);
             Ui.thread(g, centre[0], centre[1], at[0], at[1], 1f, 0x38FFFFFF);
             star(g, font, index, parent, at[0], at[1], 2.6f, false, hovered == parent, 0);
             String name = Ui.clip(font, "in " + GraphIndex.shortName(index.node(parent).label()), (int) (reach * 2 - 30));
@@ -103,11 +104,11 @@ final class StarChart {
     private List<float[]> column(StarMap.Side side, float x, float cy, int h, float bow) {
         List<float[]> out = new ArrayList<>();
         int n = side.shown().size();
-        float span = Math.min((h - 30) / 2f, Math.max(0, n - 1) * 6.5f);
+        float span = Math.min((h - 30) / 2f, Math.max(0, n - 1) * 5.5f);
         for (int i = 0; i < n; i++) {
             float t = n == 1 ? 0f : -1f + 2f * i / (n - 1);
             // A shallow arc bowed towards the middle, like a constellation rather than a column of dots.
-            out.add(new float[] {x + bow * t * t * 9f, cy + t * span});
+            out.add(new float[] {x + bow * t * t * 8f, cy + t * span});
         }
         return out;
     }
@@ -193,7 +194,7 @@ final class StarChart {
         int n = Math.min(areas.size(), 14);
         if (n == 0) return;
         if (bridgesFor != index.atlas().signature()) { bridges = StarMap.bridges(index, 40); bridgesFor = index.atlas().signature(); }
-        float cx = x + w / 2f, cy = y + h / 2f + 3, rx = Math.max(30f, w / 2f - 62f), ry = Math.max(16f, h / 2f - 20f);
+        float cx = x + w / 2f, cy = y + h / 2f, rx = Math.max(30f, w / 2f - 70f), ry = Math.max(16f, h / 2f - 19f);
         int largest = 1, strongest = 1;
         for (int i = 0; i < n; i++) largest = Math.max(largest, areas.get(i).size());
         for (StarMap.Bridge bridge : bridges) strongest = Math.max(strongest, bridge.links());
@@ -221,20 +222,29 @@ final class StarChart {
             if (i == chosen) Ui.spot(g, Ui.RING, at[i][0], at[i][1], radius + 4f, Ui.BRASS);
             // Names go on the outer side of the ring of stars so they never cross the threads.
             boolean rightHalf = at[i][0] >= cx - 1;
-            String name = Ui.clip(font, area.key(), 56);
-            int nameW = Ui.width(font, name), tx = (int) (rightHalf ? at[i][0] + radius + 4 : at[i][0] - radius - 4 - nameW), ty = (int) at[i][1] - 4;
-            if (Math.abs(at[i][0] - cx) < 12) { tx = (int) at[i][0] - nameW / 2; ty = (int) (at[i][1] < cy ? at[i][1] - radius - 11 : at[i][1] + radius + 3); }
+            String name = Ui.clip(font, area.key() +  + area.size(), 58);
+            int nameW = Ui.width(font, name), tx = (int) (rightHalf ? at[i][0] + radius + 8 : at[i][0] - radius - 8 - nameW), ty = (int) at[i][1] - 4;
+            if (Math.abs(at[i][0] - cx) < 12) { tx = (int) at[i][0] - nameW / 2; ty = (int) (at[i][1] < cy ? at[i][1] - radius - 14 : at[i][1] + radius + 6); }
             Ui.text(g, font, name, tx, ty, i == lit ? 0xFFFFFFFF : Ui.DIM);
-            if (!area.workers().isEmpty()) {
-                // Who is in this area: up to two badges, then a count.
-                int bx = Math.abs(at[i][0] - cx) < 12 ? tx + nameW + 3 : rightHalf ? tx + nameW + 3 : tx - 3 - Math.min(2, area.workers().size()) * 14 - (area.workers().size() > 2 ? 12 : 0);
-                for (int k = 0; k < Math.min(2, area.workers().size()); k++) bx += badge(g, font, area.workers().get(k), bx, ty) + 2;
-                if (area.workers().size() > 2) Ui.text(g, font, "+" + (area.workers().size() - 2), bx, ty, Ui.DIM);
+            // Who is in this area: a small moon per agent in that agent's own colour; their names are in the list and on hover.
+            int moons = Math.min(6, area.workers().size());
+            for (int k = 0; k < moons; k++) {
+                double around = -Math.PI / 2 + 2 * Math.PI * k / Math.max(moons, 5) + (rightHalf ? 0.4 : -0.4);
+                TeamPayloads.Member member = ClientTeam.member(area.workers().get(k).id());
+                float ox = at[i][0] + (radius + 4.2f) * (float) Math.cos(around), oy = at[i][1] + (radius + 4.2f) * (float) Math.sin(around);
+                Ui.spot(g, Ui.STAR, ox, oy, 2.1f, 0xFF10131C);
+                Ui.spot(g, Ui.STAR, ox, oy, 1.7f, 0xFF000000 | (member == null ? 0x8E9BB5 : member.cloak()));
             }
-            spots.add(new Spot(1, i, at[i][0] - 12, at[i][1] - 12, at[i][0] + 12, at[i][1] + 12, area.key() + "  ·  " + area.size() + (area.size() == 1 ? " node" : " nodes") + (area.workers().isEmpty() ? "" : "  ·  " + area.workers().size() + (area.workers().size() == 1 ? " agent" : " agents"))));
+            spots.add(new Spot(1, i, at[i][0] - 12, at[i][1] - 12, at[i][0] + 12, at[i][1] + 12, area.key() + "  ·  " + area.size() + (area.size() == 1 ? " node" : " nodes") + (area.workers().isEmpty() ? "" : "  ·  " + names(area.workers()))));
         }
         if (areas.size() > n) Ui.text(g, font, "+" + (areas.size() - n) + " smaller areas in the list", x + 6, y + h - 10, Ui.FAINT);
         tooltip(g, mx, my);
+    }
+
+    private static String names(List<GraphAtlas.Worker> workers) {
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < Math.min(4, workers.size()); i++) out.append(i == 0 ? "" : ", ").append(workers.get(i).name());
+        return workers.size() > 4 ? out + " +" + (workers.size() - 4) : out.toString();
     }
 
     // ------------------------------------------------------------------ shared
