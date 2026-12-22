@@ -470,6 +470,12 @@ def star_models():
     Model().box(7.6, 0, 7.6, 8.4, 16, 8.4, "white", tint=True).write("star", "beam")
 
 
+def pennant():
+    """A small flag in the agent's own colour that stands behind its shoulder, so who is who reads from across the deck."""
+    (Model().box(-1.5, 0, 12, -0.5, 30, 13, "wood").box(-1.8, 30, 11.7, -0.2, 31.2, 13.3, "brass")
+     .box(-10.5, 22, 12.3, -1.5, 29, 12.7, "white", tint=True).box(-10.5, 21.4, 12.2, -1.5, 22, 12.8, "brass").write("prop", "pennant"))
+
+
 def figures():
     swatch_sheet()
     for kind in KINDS:
@@ -533,6 +539,7 @@ def main():
     icon_sheet()
     blocks()
     figures()
+    pennant()
     mod_icon()
     write_json(os.path.join(ASSETS, "lang", "en_us.json"), WORDS)
     sounds()

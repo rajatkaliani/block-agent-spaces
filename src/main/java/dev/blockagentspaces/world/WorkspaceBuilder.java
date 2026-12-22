@@ -161,6 +161,8 @@ public final class WorkspaceBuilder {
         String model = "keeper/" + kind + "_" + Looks.pose(member.state().name(), live, false);
         String second = "keeper/" + kind + "_" + Looks.pose(member.state().name(), live, true);
         parts.add(Part.figure(member.id(), station.index(), x, y, z, station.yawDegrees(), scale, model, second.equals(model) ? "" : second, identity, live));
+        // A pennant in the agent's colour stands at its shoulder and keeps that colour even when the figure turns to stone.
+        parts.add(Part.prop("pennant:" + member.id(), x, y, z, station.yawDegrees(), scale, "prop/pennant", identity, live));
         parts.add(Part.hit(member.id(), x, y, z, 1.3f, 1.75f * scale));
         // The sign sits above the head and turns to face whoever is looking, so it reads from anywhere on the deck.
         double top = y + 1.75 * scale + 0.25;

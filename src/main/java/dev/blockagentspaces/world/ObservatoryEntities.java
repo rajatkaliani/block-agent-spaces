@@ -57,6 +57,10 @@ final class ObservatoryEntities {
         static Part figure(String agentId, int station, double x, double y, double z, float yaw, float scale, String model, String altModel, int tint, boolean lit) {
             return new Part("figure:" + agentId, Kind.FIGURE, x, y, z, yaw, scale, List.of(), 0, false, model, altModel, tint, lit, agentId, station, 0, 0);
         }
+        /** A prop that is not an agent: it has a model and a tint, cannot be clicked and does not move. */
+        static Part prop(String key, double x, double y, double z, float yaw, float scale, String model, int tint, boolean lit) {
+            return new Part("prop:" + key, Kind.FIGURE, x, y, z, yaw, scale, List.of(), 0, false, model, "", tint, lit, "", -1, 0, 0);
+        }
         static Part hit(String agentId, double x, double y, double z, float width, float height) {
             return new Part("hit:" + agentId, Kind.HIT, x, y, z, 0, 1, List.of(), 0, false, "", "", 0, false, agentId, -1, width, height);
         }
@@ -105,7 +109,7 @@ final class ObservatoryEntities {
             }
             if (fresh) level.addFreshEntity(entity);
             // Every figure we have live news of moves a little; one turned to stone stays perfectly still.
-            if (part.kind() == Kind.FIGURE && (part.lit() || !part.altModel().isEmpty())) animated.add(new Animated(entity, part));
+            if (part.kind() == Kind.FIGURE && !part.agentId().isEmpty() && (part.lit() || !part.altModel().isEmpty())) animated.add(new Animated(entity, part));
         }
         animatedBySite.put(site, animated);
     }
