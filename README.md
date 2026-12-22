@@ -8,7 +8,7 @@ Block Agent Spaces is a place to see and steer a team of AI coding agents, built
 2. **Give an agent work in seconds.** Press `G`, type what should be done, pick an agent or "New Claude agent" / "New Codex agent", press Enter.
 3. **Notice when something needs you.** A question, a risky command, a failed run or finished work raises a banner and a sound. Press `N` to answer the oldest one.
 4. **Review finished work.** The review screen lists what changed, whether tests passed, and offers accept, send back or retry.
-5. **Ask the knowledge graph real questions.** Press `K` and type. For any file or ticket it answers: which agents are near it, what depends on it, what it uses. It stays instant with thousands of nodes.
+5. **Ask the knowledge graph real questions.** Press `K` and type. For any file or ticket it answers: which agents are near it, what depends on it, what it uses. It stays instant with thousands of nodes. The answer comes as a picture and a list together: a star chart with what uses the node on the left and what it uses on the right, each agent's badge on the star it is working on, and with nothing chosen a chart of the whole project by area. Click a star to step to it.
 6. **Get from a fresh install to working agents in minutes.** `/blockagents setup` lists what is done and the exact next step.
 
 The room only shows what is true. If the runner goes quiet, agents turn to stone and are labelled with what they *were* doing; example data is marked as an example and never sits beside real agents.
@@ -40,6 +40,8 @@ Claude agents need `pip install claude-agent-sdk` and your own Claude sign-in or
 | `N` | Next thing that needs you |
 | `K` | Knowledge graph |
 | `H` | Show or hide the team strip |
+
+**Opening things.** Files and links are clickable wherever they appear. A changed file in review, a file in the graph, or a path an agent mentions opens in your editor; a web address, a `#12`, or a branch's pull request page opens in your browser after showing you the full address. `Ctrl+O` does the same from the keyboard. The editor is VS Code unless `config/block_agent_spaces/editor.txt` holds another pattern, for example `cursor://file{path}:{line}`. Only files inside your repository or an agent's copy of it are ever offered, and only http and https addresses.
 
 All four can be rebound in Minecraft's controls. Right-click an agent's figure for its notebook.
 
