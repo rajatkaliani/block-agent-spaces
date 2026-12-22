@@ -86,11 +86,11 @@ public final class BlockAgentSpacesMod implements ModInitializer {
             AgentCommunicationService communication = new AgentCommunicationService(worldState);
             communication.findAgent(payload.agentId()).ifPresent(agent -> AgentInteractionHandler.openNotebook(context.player(), communication, agent));
         });
-        BlockAgentsCommands.register(worldState, bridge);
+        BlockAgentsCommands.register(worldState, bridge, workspaceBuilder);
         AgentInteractionHandler.register(worldState, workspaceBuilder, autoRefresher);
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             WorkspaceAutoRefresher.RefreshReport report = autoRefresher.tick(server);
-            if (report.protectedInstallations() > 0) LOGGER.warn("Skipped {} Block Agent Spaces refresh(es) because player changes were protected", report.protectedInstallations());
+            if (report.protectedInstallations() > 0) LOGGER.info("Left {} block(s) alone in an observatory because a player changed them", report.protectedInstallations());
             runtimePersistence.tick(server);
             team.tick(server);
         });

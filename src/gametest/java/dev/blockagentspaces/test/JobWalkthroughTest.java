@@ -1,9 +1,9 @@
 package dev.blockagentspaces.test;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
 import dev.blockagentspaces.bridge.LocalBridge;
+import dev.blockagentspaces.client.BlockAgentSpacesClient;
 import dev.blockagentspaces.network.GraphPayloads;
+import dev.blockagentspaces.network.TeamPayloads;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -14,8 +14,9 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContex
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 
 /**
- * Uses the mod the way a person would: sets it up, looks for who is stuck, opens a notebook, and
- * reads the graph with a small team and then a messy one. Screenshots record what they would see.
+ * Uses the mod the way a person would, through the real game and the real bridge, and photographs
+ * what they would see: a first start, a working team, someone who needs an answer, finished work to
+ * review, the runner going quiet, and a messy project with many agents and hundreds of graph nodes.
  */
 @SuppressWarnings("UnstableApiUsage")
 public final class JobWalkthroughTest implements FabricClientGameTest {
@@ -32,107 +33,135 @@ public final class JobWalkthroughTest implements FabricClientGameTest {
             server.runCommand("time set noon");
             server.runCommand("tp @p 0.5 ~ 0.5 180 0");
             context.waitTicks(10);
+            // The observatory is centred on where the player stands; the marker keeps that spot for the camera.
             server.runCommand("execute as @p at @s run summon marker ~ ~ ~ {Tags:[\"walkthrough_origin\"]}");
             server.runCommand("execute as @p at @s run blockagents start");
-            context.waitTicks(40);
-            context.takeScreenshot("job6-first-screen");
-            context.setScreen(() -> null);
-            server.runCommand("gamemode spectator @a");
-
-            shot(context, world, "job1-agents-inside", -13, 1.2, -7.6, 180, 10);
-            shot(context, world, "job1-goat", -4.5, 1.2, -8, 180, 10);
-            shot(context, world, "job4-board-from-inside", -13, 1.2, -13, 0, 5);
-            shot(context, world, "job5-graph-room", -1.5, 1.2, -10.5, 270, 0);
-
-            post("/v1/agents", agent("builder", "Builder", "blocked", "ticket-101", "Needs a decision: which JDK should CI use?"));
             context.waitTicks(60);
-            shot(context, world, "job3-after-builder-blocked", -13, 1.2, -7.6, 180, 10);
+            world.getConnection().waitForChunksRender();
+            context.takeScreenshot("1-first-start-example-data");
 
-            open(context, "goat", "job2-goat-notebook");
-            open(context, "builder", "job4-builder-notebook");
-            graph(context, "job5-graph-small");
+            realTeam();
+            context.waitTicks(80);
+            ground(context, world, "2-team-from-entrance", 0, 1, 12, 180, -4);
+            air(context, world, "2-overview", 0, 15, 21, 180, 38);
+            ground(context, world, "2-stations-close", 2, 1, -2, 212, -12);
+            ground(context, world, "2-lead-and-west", -2, 1, 3, 160, -10);
+            ground(context, world, "2-ticket-board", 0, 1, -5, 180, -14);
+
+            ground(context, world, "3-give-work", 0, 1, 12, 180, -4, () -> context.runOnClient(client -> BlockAgentSpacesClient.openGiveWork()));
+            ground(context, world, "4-needs-me", 0, 1, 12, 180, -4, () -> context.runOnClient(client -> BlockAgentSpacesClient.openNext()));
+            ground(context, world, "5-review", 0, 1, 12, 180, -4, () -> context.runOnClient(client -> ClientPlayNetworking.send(new TeamPayloads.RunRequest("tess"))));
+            ground(context, world, "5-notebook", 0, 1, 12, 180, -4, () -> context.runOnClient(client -> ClientPlayNetworking.send(new GraphPayloads.OpenAgent("ada"))));
+
+            // Nothing is heard from the runner for longer than its allowed silence.
+            context.waitTicks(520);
+            ground(context, world, "6-runner-offline", 0, 1, 12, 180, -4);
+            ground(context, world, "6-runner-offline-close", 2, 1, -2, 212, -12);
 
             messyProject();
+            context.waitTicks(100);
+            ground(context, world, "7-messy-from-entrance", 0, 1, 12, 180, -4);
+            air(context, world, "7-messy-overview", 0, 15, 21, 180, 38);
+            ground(context, world, "7-messy-board", 0, 1, -5, 180, -14);
+            ground(context, world, "7-messy-graph", 0, 1, 12, 180, -4, () -> context.runOnClient(client -> ClientPlayNetworking.send(new GraphPayloads.Request(""))));
+            ground(context, world, "7-messy-graph-focused", 0, 1, 12, 180, -4, () -> context.runOnClient(client -> ClientPlayNetworking.send(new GraphPayloads.Request("node-7"))));
+
+            // A player builds on the deck; the room must keep updating around it and leave it alone.
+            server.runCommand("execute at @e[tag=walkthrough_origin,limit=1] run setblock ~1 ~ ~10 minecraft:crafting_table");
+            server.runCommand("execute at @e[tag=walkthrough_origin,limit=1] run setblock ~1 ~1 ~10 minecraft:lantern");
+            post("/v1/agents", "{\"id\":\"agent-0\",\"displayName\":\"Agent 0\",\"state\":\"blocked\",\"taskId\":\"T-0\",\"detail\":\"Cannot reach the database\"}");
             context.waitTicks(60);
-            shot(context, world, "messy-agents-inside", -13, 1.2, -7.6, 180, 10);
-            graph(context, "messy-graph");
-            context.runOnClient(client -> ClientPlayNetworking.send(new GraphPayloads.Request("node-7")));
-            context.waitTicks(20);
-            context.takeScreenshot("messy-graph-focused");
-            context.setScreen(() -> null);
+            ground(context, world, "8-player-blocks-kept", 3, 1, 13, 150, 20);
+
+            server.runCommand("time set midnight");
+            context.waitTicks(40);
+            ground(context, world, "9-night", 0, 1, 12, 180, -4);
+            air(context, world, "9-night-overview", 0, 15, 21, 180, 38);
         }
     }
 
-    /** Most people will not start in a superflat world. */
+    /** Most people will not start in a superflat world: trees, slopes and water must all be fine. */
     private void ordinaryWorld(ClientGameTestContext context) {
         try (TestSingleplayerContext world = context.worldBuilder().setUseConsistentSettings(false).create()) {
             world.getConnection().waitForChunksRender();
+            world.getServer().runCommand("time set noon");
             world.getServer().runCommand("execute as @p at @s run blockagents start");
+            context.waitTicks(60);
+            world.getConnection().waitForChunksRender();
+            context.takeScreenshot("0-ordinary-world-arrival");
+            world.getServer().runCommand("gamemode spectator @a");
+            world.getServer().runCommand("execute as @p at @s run tp @s ~ ~14 ~10 180 40");
             context.waitTicks(30);
-            context.takeScreenshot("job6-ordinary-world");
+            world.getConnection().waitForChunksRender();
+            context.takeScreenshot("0-ordinary-world-overview");
         }
     }
 
-    private static void shot(ClientGameTestContext context, TestSingleplayerContext world, String name, double x, double y, double z, float yaw, float pitch) {
+    private static void ground(ClientGameTestContext context, TestSingleplayerContext world, String name, double x, double y, double z, float yaw, float pitch) {
+        ground(context, world, name, x, y, z, yaw, pitch, null);
+    }
+
+    /** Stands the player on the deck, optionally opens a screen, and photographs what they see with the status strip showing. */
+    private static void ground(ClientGameTestContext context, TestSingleplayerContext world, String name, double x, double y, double z, float yaw, float pitch, Runnable open) {
+        world.getServer().runCommand("gamemode creative @a");
+        move(context, world, x, y, z, yaw, pitch);
+        if (open != null) { open.run(); context.waitTicks(25); }
+        context.takeScreenshot(name);
+        if (open != null) context.setScreen(() -> null);
+    }
+
+    private static void air(ClientGameTestContext context, TestSingleplayerContext world, String name, double x, double y, double z, float yaw, float pitch) {
+        world.getServer().runCommand("gamemode spectator @a");
+        move(context, world, x, y, z, yaw, pitch);
+        context.takeScreenshot(name);
+    }
+
+    private static void move(ClientGameTestContext context, TestSingleplayerContext world, double x, double y, double z, float yaw, float pitch) {
         world.getServer().runCommand("execute at @e[tag=walkthrough_origin,limit=1] run tp @p ~" + x + " ~" + y + " ~" + z + " " + yaw + " " + pitch);
         context.waitTicks(20);
         world.getConnection().waitForChunksRender();
-        context.takeScreenshot(name);
     }
 
-    private static void open(ClientGameTestContext context, String agent, String name) {
-        context.runOnClient(client -> ClientPlayNetworking.send(new GraphPayloads.OpenAgent(agent)));
-        context.waitTicks(20);
-        context.takeScreenshot(name);
-        context.setScreen(() -> null);
+    /** A lead and five agents in every state, with a question waiting, a passed run to review and a failed one. */
+    private void realTeam() {
+        post("/v1/runner", "{\"id\":\"runner\",\"repo\":\"my-app\",\"checks\":{\"git\":\"ok: 2.45\",\"claude\":\"ok: signed in\",\"codex\":\"ok: signed in\"}}");
+        post("/v1/tasks", "{\"id\":\"T-1\",\"title\":\"Fix the login redirect\",\"status\":\"in_progress\"}");
+        post("/v1/tasks", "{\"id\":\"T-2\",\"title\":\"Add rate limiting\",\"status\":\"blocked\"}");
+        post("/v1/tasks", "{\"id\":\"T-3\",\"title\":\"Migrate user table\",\"status\":\"in_review\"}");
+        post("/v1/tasks", "{\"id\":\"T-4\",\"title\":\"Tidy the README\",\"status\":\"accepted\"}");
+        post("/v1/tasks", "{\"id\":\"T-5\",\"title\":\"Cache avatar images\",\"status\":\"open\"}");
+        post("/v1/tasks", "{\"id\":\"T-6\",\"title\":\"Flaky checkout test\",\"status\":\"in_progress\"}");
+        post("/v1/agents", "{\"id\":\"lead\",\"displayName\":\"Lead\",\"state\":\"reviewing\",\"role\":\"lead\",\"provider\":\"claude\",\"taskId\":\"T-3\",\"detail\":\"Reading the migration\"}");
+        post("/v1/agents", "{\"id\":\"ada\",\"displayName\":\"Ada\",\"state\":\"working\",\"provider\":\"claude\",\"taskId\":\"T-1\",\"detail\":\"Editing auth/redirect.py\"}");
+        post("/v1/agents", "{\"id\":\"bo\",\"displayName\":\"Bo\",\"state\":\"blocked\",\"provider\":\"codex\",\"taskId\":\"T-2\",\"detail\":\"Needs to know which Redis to use\"}");
+        post("/v1/agents", "{\"id\":\"tess\",\"displayName\":\"Tess\",\"state\":\"complete\",\"provider\":\"claude\",\"taskId\":\"T-3\",\"detail\":\"Migration written\"}");
+        post("/v1/agents", "{\"id\":\"kit\",\"displayName\":\"Kit\",\"state\":\"idle\",\"provider\":\"codex\",\"detail\":\"Waiting for work\"}");
+        post("/v1/agents", "{\"id\":\"rui\",\"displayName\":\"Rui\",\"state\":\"working\",\"provider\":\"claude\",\"taskId\":\"T-6\",\"detail\":\"Running the checkout suite\"}");
+        post("/v1/requests", "{\"id\":\"q1\",\"agentId\":\"bo\",\"kind\":\"question\",\"prompt\":\"Which Redis should rate limiting use?\",\"options\":[\"The shared one\",\"A new instance\",\"In memory for now\"]}");
+        post("/v1/runs", "{\"id\":\"r1\",\"agentId\":\"tess\",\"taskId\":\"T-3\",\"status\":\"succeeded\",\"summary\":\"Added the migration and a rollback.\",\"branch\":\"agent/tess/T-3\",\"changedFiles\":[\"db/migrations/0042_users.sql\",\"db/rollback/0042_users.sql\",\"tests/test_migration.py\"],\"tests\":\"passed\",\"testSummary\":\"48 passed\"}");
+        post("/v1/runs", "{\"id\":\"r2\",\"agentId\":\"rui\",\"taskId\":\"T-6\",\"status\":\"failed\",\"summary\":\"The suite still fails on checkout.\",\"branch\":\"agent/rui/T-6\",\"changedFiles\":[\"tests/test_checkout.py\"],\"tests\":\"failed\",\"testSummary\":\"2 failed, 31 passed\"}");
     }
 
-    private static void graph(ClientGameTestContext context, String name) {
-        context.runOnClient(client -> ClientPlayNetworking.send(new GraphPayloads.Request("")));
-        context.waitTicks(20);
-        context.takeScreenshot(name);
-        context.setScreen(() -> null);
-    }
-
-    /** Twenty agents and three hundred nodes, posted through the real bridge. */
+    /** Twenty agents, sixty tickets and three hundred graph nodes. */
     private void messyProject() {
-        for (int i = 0; i < 300; i++) {
-            JsonObject node = new JsonObject();
-            node.addProperty("id", "node-" + i);
-            node.addProperty("label", "src/module" + i % 23 + "/Component" + i + ".java");
-            node.addProperty("type", TYPES[i % TYPES.length]);
-            post("/v1/graph/nodes", node);
-            if (i == 0) continue;
-            JsonObject edge = new JsonObject();
-            edge.addProperty("id", "edge-" + i);
-            edge.addProperty("sourceId", "node-" + i);
-            edge.addProperty("targetId", "node-" + (i < 24 ? 0 : i % 23 + 1));
-            edge.addProperty("relationship", "depends_on");
-            post("/v1/graph/edges", edge);
-        }
-        for (int i = 0; i < 20; i++)
-            post("/v1/agents", agent("agent-" + i, "Agent " + i, STATES[i % STATES.length], "node-" + i, "Working through module " + i));
+        post("/v1/runner", "{\"id\":\"runner\",\"repo\":\"my-app\",\"checks\":{\"git\":\"ok: 2.45\",\"claude\":\"ok: signed in\",\"codex\":\"missing: run codex login\"}}");
+        StringBuilder batch = new StringBuilder("{\"nodes\":[");
+        for (int i = 0; i < 300; i++) batch.append(i == 0 ? "" : ",").append("{\"id\":\"node-").append(i).append("\",\"label\":\"src/module").append(i % 23).append("/Component").append(i)
+            .append(".java\",\"type\":\"").append(TYPES[i % TYPES.length]).append("\"}");
+        batch.append("],\"edges\":[");
+        for (int i = 1; i < 300; i++) batch.append(i == 1 ? "" : ",").append("{\"id\":\"edge-").append(i).append("\",\"sourceId\":\"node-").append(i).append("\",\"targetId\":\"node-")
+            .append(i < 24 ? 0 : i % 23 + 1).append("\",\"relationship\":\"depends_on\"}");
+        post("/v1/graph/batch", batch.append("]}").toString());
+        String[] statuses = {"open", "in_progress", "blocked", "in_review", "accepted"};
+        for (int i = 0; i < 60; i++) post("/v1/tasks", "{\"id\":\"M-" + (100 + i) + "\",\"title\":\"Ticket " + i + " with a fairly long title\",\"status\":\"" + statuses[i % statuses.length] + "\"}");
+        for (int i = 0; i < 20; i++) post("/v1/agents", "{\"id\":\"agent-" + i + "\",\"displayName\":\"Agent " + i + "\",\"state\":\"" + STATES[i % STATES.length]
+            + "\",\"taskId\":\"M-" + (100 + i) + "\",\"graphFocus\":[\"node-" + i + "\"],\"detail\":\"Working through module " + i + "\"}");
     }
 
-    private static JsonObject agent(String id, String name, String state, String ticket, String detail) {
-        JsonObject agent = new JsonObject();
-        agent.addProperty("id", id);
-        agent.addProperty("displayName", name);
-        agent.addProperty("state", state);
-        agent.addProperty("taskId", ticket);
-        agent.addProperty("ticketId", ticket);
-        agent.addProperty("detail", detail);
-        JsonArray focus = new JsonArray();
-        focus.add(ticket);
-        agent.add("graphFocus", focus);
-        return agent;
-    }
-
-    private void post(String path, JsonObject body) {
+    private void post(String path, String body) {
         try {
             HttpResponse<String> response = http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + LocalBridge.PORT + path))
-                .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body.toString())).build(),
-                HttpResponse.BodyHandlers.ofString());
+                .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() != 202) throw new AssertionError(path + " returned " + response.statusCode() + ": " + response.body());
         } catch (java.io.IOException | InterruptedException failure) {
             throw new AssertionError("could not reach the bridge at " + path, failure);

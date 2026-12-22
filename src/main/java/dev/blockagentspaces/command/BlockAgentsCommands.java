@@ -18,9 +18,10 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 
 /** Small command surface for onboarding and server-side maintenance; agents are normally clicked in-world. */
 public final class BlockAgentsCommands {
-    private static final WorkspaceBuilder WORKSPACE_BUILDER = new WorkspaceBuilder();
+    private static WorkspaceBuilder workspaceBuilder = new WorkspaceBuilder();
     private BlockAgentsCommands() { }
-    public static void register(WorldState state, LocalBridge bridge) {
+    public static void register(WorldState state, LocalBridge bridge, WorkspaceBuilder builder) {
+        workspaceBuilder = builder;
         AgentCommunicationService communication = new AgentCommunicationService(state);
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> dispatcher.register(
             Commands.literal("blockagents")
@@ -47,12 +48,9 @@ public final class BlockAgentsCommands {
         catch (Exception error) { tell(source, "The dashboard can only be opened by a player in a world."); return 0; }
     }
     private static int start(CommandSourceStack source, WorldState state, LocalBridge bridge) {
-        if (state.agents().isEmpty()) state.seedExample();
         int built = build(source, state);
-        if (built == 0) return 0;
-        int opened = dashboard(source, state);
-        if (opened != 0) tell(source, bridgeGuidance(bridge));
-        return opened;
+        if (built != 0) tell(source, bridgeGuidance(bridge));
+        return built;
     }
     private static int inspect(CommandSourceStack source, AgentCommunicationService communication, String reference) {
         return communication.findAgent(reference).map(agent -> {
@@ -73,9 +71,8 @@ public final class BlockAgentsCommands {
     private static int build(CommandSourceStack source, WorldState state) {
         try {
             ServerPlayer player = source.getPlayerOrException();
-            WorkspaceBuilder.BuildResult result = WORKSPACE_BUILDER.build(player, state);
+            WorkspaceBuilder.BuildResult result = workspaceBuilder.build(player, state);
             tell(source, result.message());
-            if (result.built()) tell(source, "Refreshed " + Math.min(result.agentCount(), 4) + " agent stations, " + Math.min(result.nodeCount(), 6) + " graph nodes, and " + result.edgeCount() + " glowing links.");
             return result.built() ? Command.SINGLE_SUCCESS : 0;
         } catch (Exception error) {
             tell(source, "The workspace could not be built: " + error.getMessage());
@@ -83,9 +80,9 @@ public final class BlockAgentsCommands {
         }
     }
     private static int onboarding(CommandSourceStack source, LocalBridge bridge) {
-        tell(source, "Stand near the middle of a level 31×11 patch of solid, dry ground with clear air above it.");
+        tell(source, "Stand where you want the observatory: it is 41 by 31 blocks and rests above whatever is there, so it needs no flat or cleared ground and replaces nothing.");
         tell(source, bridgeGuidance(bridge));
-        tell(source, "Fastest start: /blockagents start. It validates the patch, builds the complete space around you, and opens Goat's dashboard.");
+        tell(source, "Fastest start: /blockagents start. It builds the observatory around you and puts you at its entrance. Then press G to give an agent work.");
         return Command.SINGLE_SUCCESS;
     }
     private static int status(CommandSourceStack source, WorldState state, LocalBridge bridge) {

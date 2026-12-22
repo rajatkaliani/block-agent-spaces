@@ -28,7 +28,7 @@ public final class BlockAgentSpacesClient implements ClientModInitializer {
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(BlockAgentSpacesMod.MOD_ID, "team"), TeamHud::extract);
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            while (giveWork.consumeClick()) client.setScreenAndShow(new GiveWorkScreen(""));
+            while (giveWork.consumeClick()) openGiveWork();
             while (needsMe.consumeClick()) openNext();
             while (graph.consumeClick()) ClientPlayNetworking.send(new GraphPayloads.Request(""));
             while (strip.consumeClick()) TeamHud.collapsed = !TeamHud.collapsed;
@@ -57,8 +57,10 @@ public final class BlockAgentSpacesClient implements ClientModInitializer {
         });
     }
 
+    public static void openGiveWork() { Minecraft.getInstance().setScreenAndShow(new GiveWorkScreen("")); }
+
     /** Goes to whoever has been waiting on the player: questions first, then blocked, failed, and reviews. */
-    static void openNext() {
+    public static void openNext() {
         List<TeamPayloads.Member> waiting = ClientTeam.attention();
         if (waiting.isEmpty()) {
             if (Minecraft.getInstance().player != null) Minecraft.getInstance().player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("Nobody is waiting on you."));

@@ -1,132 +1,255 @@
 package dev.blockagentspaces.world;
 
 import dev.blockagentspaces.model.Agent;
-import dev.blockagentspaces.model.GraphEdge;
 import dev.blockagentspaces.model.GraphNode;
-import dev.blockagentspaces.graph.GraphFocusResolver;
-import dev.blockagentspaces.graph.GraphLayout;
+import dev.blockagentspaces.model.RunnerStatus;
 import dev.blockagentspaces.service.WorldState;
+import dev.blockagentspaces.team.Looks;
+import dev.blockagentspaces.team.TeamView;
+import dev.blockagentspaces.world.ObservatoryEntities.Part;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
-import net.minecraft.core.component.DataComponents;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.network.Filterable;
-import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.Display;
-import net.minecraft.world.entity.Interaction;
-import net.minecraft.world.entity.npc.villager.Villager;
-import net.minecraft.world.level.entity.EntityTypeTest;
-import net.minecraft.world.item.DyeColor;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
-import net.minecraft.world.item.component.WrittenBookContent;
-import net.minecraft.world.level.block.Block;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.WallSignBlock;
-import net.minecraft.world.level.block.entity.LecternBlockEntity;
-import net.minecraft.world.level.block.entity.SignBlockEntity;
-import net.minecraft.world.level.block.entity.SignText;
-import net.minecraft.world.level.block.entity.SignTextSlot;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 
-import java.util.*;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 
-/** Builds a player-centered installation only after the whole placement plan has been proven safe. */
+/**
+ * Puts the observatory in the world and keeps it true to the team's state.
+ *
+ * <p>The shape comes from {@link ObservatoryPlan}, the words from {@link Wording} and the rules for
+ * what may be changed from {@link BlockReconciler}; this class only carries those decisions into
+ * the game. It places a block only into empty space or over a block it placed itself, so nothing a
+ * player built is ever replaced, and it works only on entities that carry its own tags.</p>
+ */
 public final class WorkspaceBuilder {
-    private static final int HEIGHT = FlatPatchPlanner.CLEARANCE_HEIGHT;
-    private static final int TICKET_BOARD_Z = 7;
-    private static final int TICKET_BOARD_BACKING_Z = 8;
-    private static final int TICKET_BOARD_MIN_X = 1;
-    private static final int TICKET_BOARD_COLUMN_SPACING = 3;
-    private static final int TICKET_BOARD_HEADER_Y = 4;
-    private static final String AGENT_TAG_PREFIX = "block_agent_spaces:agent:";
-    private static final String GRAPH_NODE_TAG_PREFIX = "block_agent_spaces:graph_node:";
-    private static final String GRAPH_EDGE_TAG_PREFIX = "block_agent_spaces:graph_edge:";
+    private static final String OLD_GRAPH_NODE_TAG = "block_agent_spaces:graph_node:", OLD_GRAPH_EDGE_TAG = "block_agent_spaces:graph_edge:";
+    private static final int MAX_STAIR = 24;
+    private static final float FIGURE_SCALE = 1.7f, LEAD_SCALE = 2.0f;
+    private static final int SIGN_BACKGROUND = 0xB0101624, CLEAR = 0;
+
+    private final ObservatoryEntities entities = new ObservatoryEntities();
+    /** Which station each agent stands at, per site, so nobody moves when the team changes. */
+    private final Map<String, Map<String, Integer>> rosters = new HashMap<>();
 
     public BuildResult build(ServerPlayer player, WorldState state) {
         ServerLevel level = (ServerLevel) player.level();
         WorkspaceInstallationStore store = WorkspaceInstallationStore.get(level);
         Optional<WorkspaceInstallationStore.Snapshot> saved = store.installationFor(level, player.getUUID());
-        boolean refreshed = saved.isPresent();
-        BlockPos origin;
-        Map<BlockPos, String> previous;
+        int centerX = player.getBlockX(), centerZ = player.getBlockZ();
+        boolean replacedOldRoom = false;
+        if (saved.isPresent() && saved.get().isOldWorkshop()) {
+            takeDownOldWorkshop(level, saved.get());
+            store.remove(player.getUUID());
+            centerX = saved.get().origin().getX() + ObservatoryPlan.CENTER_X;
+            centerZ = saved.get().origin().getZ() + ObservatoryPlan.CENTER_Z;
+            saved = Optional.empty();
+            replacedOldRoom = true;
+        }
 
         if (saved.isPresent()) {
-            origin = saved.get().origin();
-            previous = saved.get().recorded();
-        } else {
-            FlatPatchPlanner.Result plan = FlatPatchPlanner.plan(new MinecraftSurface(level), player.getBlockX(), player.getBlockZ());
-            if (!plan.isSuitable()) return new BuildResult(false, false, plan.problem(), 0, 0, 0);
-            FlatPatchPlanner.Site site = plan.site();
-            origin = new BlockPos(site.minX(), site.buildY(), site.minZ());
-            previous = Map.of();
+            BlockPos origin = saved.get().origin();
+            if (!loaded(level, origin)) return new BuildResult(false, true, "Your observatory is too far away to refresh. Walk closer, or it will catch up by itself when you arrive.", 0, 0);
+            Outcome outcome = render(level, player.getUUID(), origin, saved.get().recorded(), saved.get().focusedAgentId(), state, true);
+            return new BuildResult(true, true, "Observatory refreshed." + protectedNote(outcome.playerCells()), outcome.shown(), outcome.playerCells());
         }
 
-        String focusedAgentId = selectedAgentId(saved.map(WorkspaceInstallationStore.Snapshot::focusedAgentId).orElse(""), state);
-        Map<BlockPos, BlockState> target = createLayout(origin, state, focusedAgentId);
-        String conflict = ownershipConflict(level, target, previous);
-        if (conflict != null) return new BuildResult(false, refreshed, conflict, 0, 0, 0);
-
-        apply(level, target);
-        renderSigns(level, origin, state);
-        renderTicketBoard(level, origin, state);
-        renderTeamLog(level, origin, state);
-        renderAgents(level, origin, state);
-        renderGraphEntities(level, origin, state, focusedAgentId);
-        store.saveInstallation(level, player.getUUID(), origin, target, focusedAgentId);
-
-        String message = refreshed
-            ? "Block Agent Spaces refreshed at its existing entrance."
-            : "Block Agent Spaces built around this flat patch. Enter through the oak gateway to meet Goat.";
-        return new BuildResult(true, refreshed, message, state.agents().size(), state.nodes().size(), state.edges().size());
+        SitePlanner.Result plan = SitePlanner.plan(new MinecraftSurface(level), centerX, centerZ);
+        if (!plan.isSuitable()) return new BuildResult(false, false, plan.problem(), 0, 0);
+        BlockPos origin = new BlockPos(plan.site().minX(), plan.site().floorY(), plan.site().minZ());
+        Map<BlockPos, String> stair = stair(level, origin);
+        liftCreaturesOntoDeck(level, origin);
+        Outcome outcome = render(level, player.getUUID(), origin, stair, "", state, true);
+        BlockPos arrival = at(origin, ObservatoryPlan.ARRIVAL);
+        // Yaw 180 looks north, across the deck at the team and the ticket board.
+        player.teleportTo(level, arrival.getX() + 0.5, arrival.getY(), arrival.getZ() + 0.5, Set.of(), 180f, 0f, false);
+        String message = (replacedOldRoom ? "The old workshop was taken down (anything you had changed in it was left) and the observatory built in its place." : "Observatory built.")
+            + " You are at the entrance, facing your team. Press G to give an agent work.";
+        return new BuildResult(true, false, message + protectedNote(outcome.playerCells()), outcome.shown(), outcome.playerCells());
     }
 
-    /** Called from the server tick after bridge changes have settled; it never claims player-edited blocks. */
+    /** Called from the server tick. Brings every observatory that is loaded up to date; never touches a player's block. */
     public RefreshResult refreshInstalled(ServerLevel level, WorldState state) {
         WorkspaceInstallationStore store = WorkspaceInstallationStore.get(level);
-        int refreshed = 0;
-        int protectedFromOverwrite = 0;
+        int refreshed = 0, newlyProtected = 0;
         for (Map.Entry<UUID, WorkspaceInstallationStore.Snapshot> entry : store.installationsFor(level).entrySet()) {
-            BlockPos origin = entry.getValue().origin();
-            String focusedAgentId = selectedAgentId(entry.getValue().focusedAgentId(), state);
-            Map<BlockPos, BlockState> target = createLayout(origin, state, focusedAgentId);
-            if (ownershipConflict(level, target, entry.getValue().recorded()) != null) {
-                protectedFromOverwrite++;
-                continue;
-            }
-            apply(level, target);
-            renderSigns(level, origin, state);
-            renderTicketBoard(level, origin, state);
-            renderTeamLog(level, origin, state);
-            renderAgents(level, origin, state);
-            renderGraphEntities(level, origin, state, focusedAgentId);
-            store.saveInstallation(level, entry.getKey(), origin, target, focusedAgentId);
+            WorkspaceInstallationStore.Snapshot snapshot = entry.getValue();
+            // A room from before the observatory is only replaced when its owner asks, with /blockagents build.
+            if (snapshot.isOldWorkshop() || !loaded(level, snapshot.origin())) continue;
+            Outcome outcome = render(level, entry.getKey(), snapshot.origin(), snapshot.recorded(), snapshot.focusedAgentId(), state, false);
             refreshed++;
+            newlyProtected += outcome.newlyProtected();
         }
-        return new RefreshResult(refreshed, protectedFromOverwrite);
+        return new RefreshResult(refreshed, newlyProtected);
     }
 
-    /** The first build needs air. Later rebuilds may only change blocks that this installation recorded. */
-    private String ownershipConflict(ServerLevel level, Map<BlockPos, BlockState> target, Map<BlockPos, String> previous) {
-        for (Map.Entry<BlockPos, BlockState> entry : target.entrySet()) {
-            BlockState actual = level.getBlockState(entry.getKey());
-            String recorded = previous.get(entry.getKey());
-            // Fences reconnecting or a lectern receiving its book are the game's doing, not a player edit.
-            boolean stillOurs = recorded != null && ManagedBlockOwnership.matchesRecorded(recorded, ManagedBlockOwnership.describe(actual.toString()));
-            if (!ManagedBlockOwnership.mayReplace(recorded != null, stillOurs, actual.isAir())) return recorded == null
-                ? "The planned installation overlaps a player block at " + describe(entry.getKey()) + ". Move to a clear flat patch; nothing was changed."
-                : "A player change was found at " + describe(entry.getKey()) + ". Refresh stopped without replacing it.";
+    /** Moves working and blocked figures between their two frames. */
+    public void animate(boolean secondFrame) { entities.animate(secondFrame); }
+
+    private record Outcome(int shown, int playerCells, int newlyProtected) { }
+
+    private Outcome render(ServerLevel level, UUID owner, BlockPos origin, Map<BlockPos, String> recorded, String focusedAgentId, WorldState state, boolean reclaim) {
+        TeamView.View view = TeamView.of(state, Instant.now());
+        Set<String> leads = new java.util.HashSet<>();
+        for (Agent agent : state.agents()) if (agent.isLead()) leads.add(agent.id());
+        Optional<TeamView.Member> lead = view.members().stream().filter(member -> leads.contains(member.id())).findFirst();
+        List<TeamView.Member> workers = view.members().stream().filter(member -> lead.isEmpty() || !member.id().equals(lead.get().id())).toList();
+
+        String site = ObservatoryEntities.siteKey(origin);
+        Map<String, Integer> previous = rosters.containsKey(site) ? rosters.get(site) : entities.stationsOnSite(level, origin);
+        Map<String, Integer> roster = StationRoster.assign(previous, workers.stream().map(TeamView.Member::id).toList(), ObservatoryPlan.MAX_STATIONS);
+        rosters.put(site, roster);
+
+        Map<Integer, String> lamps = new LinkedHashMap<>();
+        for (TeamView.Member member : workers) {
+            Integer station = roster.get(member.id());
+            if (station != null) lamps.put(station, lamp(member));
         }
-        return null;
+        Map<BlockPos, String> target = new HashMap<>();
+        ObservatoryPlan.blocks(lamps, lead.map(WorkspaceBuilder::lamp).orElse(null))
+            .forEach((cell, name) -> target.put(at(origin, cell), ObservatoryBlockNames.id(name)));
+
+        BlockReconciler.Result<BlockPos> result = BlockReconciler.plan(target, recorded, position -> describe(level.getBlockState(position)),
+            position -> !ObservatoryPlan.inEnvelope(position.getX() - origin.getX(), position.getY() - origin.getY(), position.getZ() - origin.getZ()), reclaim);
+        for (BlockReconciler.Change<BlockPos> change : result.changes()) {
+            BlockState block = change.block().isEmpty() ? Blocks.AIR.defaultBlockState() : ObservatoryBlocks.get(change.block().substring(ObservatoryBlockNames.NAMESPACE.length() + 1)).defaultBlockState();
+            level.setBlock(change.cell(), block, 3);
+        }
+        WorkspaceInstallationStore.get(level).saveInstallation(level, owner, origin, result.recorded(), selectedAgentId(focusedAgentId, state));
+
+        List<Part> parts = new ArrayList<>();
+        lead.ifPresent(member -> addAgent(parts, origin, ObservatoryPlan.LEAD, member, true));
+        for (TeamView.Member member : workers) {
+            Integer station = roster.get(member.id());
+            if (station != null) addAgent(parts, origin, ObservatoryPlan.stations().get(station), member, false);
+        }
+        addBoard(parts, origin, state);
+        addSigns(parts, origin, view, state, workers.size() - roster.size());
+        entities.reconcile(level, origin, parts);
+
+        int playerCells = (int) result.recorded().values().stream().filter(BlockReconciler.PLAYER::equals).count();
+        return new Outcome(roster.size() + (lead.isPresent() ? 1 : 0), playerCells, result.newlyProtected());
     }
+
+    private static String lamp(TeamView.Member member) {
+        return ObservatoryPlan.lampFor(member.state().name(), member.known() == TeamView.Known.LIVE);
+    }
+
+    private static void addAgent(List<Part> parts, BlockPos origin, ObservatoryPlan.Station station, TeamView.Member member, boolean lead) {
+        ObservatoryPlan.Cell stand = station.stand();
+        double x = origin.getX() + stand.x() + 0.5, y = origin.getY() + stand.y(), z = origin.getZ() + stand.z() + 0.5;
+        boolean live = member.known() == TeamView.Known.LIVE;
+        float scale = lead ? LEAD_SCALE : FIGURE_SCALE;
+        String kind = Looks.FIGURES[Looks.figure(member.id(), lead)];
+        String model = "keeper/" + kind + "_" + Looks.pose(member.state().name(), live, false);
+        String second = "keeper/" + kind + "_" + Looks.pose(member.state().name(), live, true);
+        parts.add(Part.figure(member.id(), station.index(), x, y, z, station.yawDegrees(), scale, model, second.equals(model) ? "" : second, Looks.cloak(member.id()), live));
+        parts.add(Part.hit(member.id(), x, y, z, 1.3f, 1.75f * scale));
+        // The sign sits above the head and turns to face whoever is looking, so it reads from anywhere on the deck.
+        double top = y + 1.75 * scale + 0.25;
+        List<Wording.Line> caption = Wording.caption(member);
+        if (!caption.isEmpty()) parts.add(Part.text("caption:" + member.id(), x, top, z, 0f, 1.1f, caption, SIGN_BACKGROUND, true));
+        parts.add(Part.text("plaque:" + member.id(), x, top + 0.3 * caption.size() + 0.1, z, 0f, 2.0f, Wording.plaque(member), SIGN_BACKGROUND, true));
+    }
+
+    private static void addBoard(List<Part> parts, BlockPos origin, WorldState state) {
+        TicketBoardPlanner.Board board = TicketBoardPlanner.plan(state.tasks());
+        TicketBoardPlanner.Lane[] lanes = board.lanes();
+        double width = ObservatoryPlan.BOARD_MAX_X - ObservatoryPlan.BOARD_MIN_X + 1, lane = width / lanes.length;
+        // Just in front of the panel's south face. Text at yaw 0 faces south, towards the deck.
+        double z = origin.getZ() + ObservatoryPlan.BOARD_Z + 1.03, y = origin.getY() + ObservatoryPlan.BOARD_MIN_Y;
+        for (int i = 0; i < lanes.length; i++) {
+            double x = origin.getX() + ObservatoryPlan.BOARD_MIN_X + lane * (i + 0.5);
+            parts.add(Part.text("lane-label:" + i, x, y + 3.45, z, 0f, 1.25f, Wording.laneLabel(lanes[i]), CLEAR, false));
+            parts.add(Part.text("lane-count:" + i, x, y + 2.6, z, 0f, 2.6f, Wording.laneCount(board, lanes[i]), CLEAR, false));
+            parts.add(Part.text("lane-cards:" + i, x, y + 0.35, z, 0f, 1.0f, Wording.laneCards(board, lanes[i]), CLEAR, false));
+        }
+    }
+
+    private static void addSigns(List<Part> parts, BlockPos origin, TeamView.View view, WorldState state, int withoutStation) {
+        double centerX = origin.getX() + ObservatoryPlan.CENTER_X + 0.5, centerZ = origin.getZ() + ObservatoryPlan.CENTER_Z + 0.5;
+        List<Wording.Line> banner = new ArrayList<>(Wording.banner(view.source()));
+        if (withoutStation > 0) banner.add(Wording.line(Wording.span("+" + withoutStation + " more agent" + (withoutStation == 1 ? "" : "s") + " on the strip (press H)", Wording.DIM)));
+        if (!banner.isEmpty()) parts.add(Part.text("banner", centerX, origin.getY() + 7.5, centerZ + 3, 0f, 2.4f, banner, SIGN_BACKGROUND, true));
+
+        ObservatoryPlan.Cell desk = ObservatoryPlan.REVIEW_DESK, post = ObservatoryPlan.SETUP_POST;
+        parts.add(Part.text("review-desk", origin.getX() + desk.x() + 0.5, origin.getY() + desk.y() + 1.3, origin.getZ() + desk.z() + 0.5, 0f, 1.3f, Wording.reviewDesk(view), SIGN_BACKGROUND, true));
+        long missing = state.runner().map(RunnerStatus::missing).orElse(0L);
+        parts.add(Part.text("setup-post", origin.getX() + post.x() + 0.5, origin.getY() + post.y() + 2.3, origin.getZ() + post.z() + 0.5, 0f, 1.3f,
+            Wording.setupPost(view.source(), missing, state.runner().isPresent()), SIGN_BACKGROUND, true));
+    }
+
+    /**
+     * Steps from the entrance down to the ground, as cells to treat as already ours and empty. They are
+     * worked out once, when the site is chosen, and only ever fill air.
+     */
+    private static Map<BlockPos, String> stair(ServerLevel level, BlockPos origin) {
+        Map<BlockPos, String> stair = new HashMap<>();
+        for (int step = 1; step <= MAX_STAIR; step++) {
+            int y = origin.getY() - step, z = origin.getZ() + ObservatoryPlan.ENTRANCE_Z + step;
+            boolean reachedGround = true;
+            for (int x = ObservatoryPlan.ENTRANCE_MIN_X; x <= ObservatoryPlan.ENTRANCE_MAX_X; x++)
+                if (level.getHeight(Heightmap.Types.MOTION_BLOCKING, origin.getX() + x, z) - 1 < y) reachedGround = false;
+            if (reachedGround) break;
+            for (int x = ObservatoryPlan.ENTRANCE_MIN_X; x <= ObservatoryPlan.ENTRANCE_MAX_X; x++) {
+                BlockPos position = new BlockPos(origin.getX() + x, y, z);
+                if (!level.getBlockState(position).isAir()) continue;
+                level.setBlock(position, ObservatoryBlocks.get(ObservatoryBlockNames.DECK_INLAY).defaultBlockState(), 3);
+                stair.put(position, ObservatoryBlockNames.id(ObservatoryBlockNames.DECK_INLAY));
+            }
+        }
+        return stair;
+    }
+
+    /** Animals and players standing where the floor is about to be are stood on top of it instead of inside it. */
+    private static void liftCreaturesOntoDeck(ServerLevel level, BlockPos origin) {
+        AABB floor = AABB.encapsulatingFullBlocks(origin, origin.offset(ObservatoryPlan.WIDTH - 1, 2, ObservatoryPlan.DEPTH - 1));
+        for (LivingEntity creature : level.getEntities(EntityTypeTest.forClass(LivingEntity.class), floor, candidate -> true)) {
+            if (ObservatoryPlan.onDeck(creature.getBlockX() - origin.getX(), creature.getBlockZ() - origin.getZ()))
+                creature.teleportTo(creature.getX(), origin.getY() + 1.0, creature.getZ());
+        }
+    }
+
+    /** Removes what the old oak workshop placed, where it is still exactly as placed, and its tagged villagers and graph items. */
+    private static void takeDownOldWorkshop(ServerLevel level, WorkspaceInstallationStore.Snapshot old) {
+        old.recorded().forEach((position, recorded) -> {
+            BlockState now = level.getBlockState(position);
+            if (!now.isAir() && ManagedBlockOwnership.matchesRecorded(recorded, describe(now))) level.setBlock(position, Blocks.AIR.defaultBlockState(), 3);
+        });
+        AABB bounds = AABB.encapsulatingFullBlocks(old.origin(), old.origin().offset(ObservatoryPlan.WIDTH - 1, ObservatoryPlan.HEIGHT, ObservatoryPlan.DEPTH - 1)).inflate(1);
+        for (Entity entity : level.getEntities(EntityTypeTest.forClass(Entity.class), bounds, candidate -> candidate.entityTags().stream().anyMatch(tag ->
+            tag.startsWith(ObservatoryEntities.AGENT_TAG) || tag.startsWith(OLD_GRAPH_NODE_TAG) || tag.startsWith(OLD_GRAPH_EDGE_TAG)))) entity.discard();
+    }
+
+    /** Refreshing reads blocks and entities, so it waits until the whole site is loaded rather than forcing chunks in. */
+    private static boolean loaded(ServerLevel level, BlockPos origin) {
+        for (int x = 0; x <= ObservatoryPlan.WIDTH; x += 8) for (int z = 0; z <= ObservatoryPlan.DEPTH + 8; z += 8)
+            if (!level.isPositionEntityTicking(origin.offset(Math.min(x, ObservatoryPlan.WIDTH - 1), 0, z))) return false;
+        return true;
+    }
+
+    private static String protectedNote(int playerCells) {
+        return playerCells == 0 ? "" : " " + playerCells + " block" + (playerCells == 1 ? " is" : "s are") + " yours and left as you made " + (playerCells == 1 ? "it." : "them.");
+    }
+
+    private static BlockPos at(BlockPos origin, ObservatoryPlan.Cell cell) { return origin.offset(cell.x(), cell.y(), cell.z()); }
+
+    /** A block as the ownership rules read it; empty for air. */
+    private static String describe(BlockState state) { return state.isAir() ? "" : ManagedBlockOwnership.describe(state.toString()); }
 
     /** Stores focus before a later server-tick reconciliation; this method never writes a block. */
     public boolean focusInstallation(ServerPlayer player, String agentId) {
@@ -134,378 +257,41 @@ public final class WorkspaceBuilder {
         return WorkspaceInstallationStore.get(level).focusInstallation(level, player.getUUID(), agentId);
     }
 
-    /** Clears only this player's persisted observatory selection. */
+    /** Clears only this player's persisted selection. */
     public boolean clearInstallationFocus(ServerPlayer player) {
         if (!(player.level() instanceof ServerLevel level)) return false;
         return WorkspaceInstallationStore.get(level).clearFocus(level, player.getUUID());
     }
 
-    private Map<BlockPos, BlockState> createLayout(BlockPos origin, WorldState state, String focusedAgentId) {
-        Map<BlockPos, BlockState> target = new HashMap<>();
-        // Record the full clear envelope. It lets future rebuilds distinguish our empty space from player changes.
-        for (int x = 0; x < FlatPatchPlanner.WIDTH; x++) for (int y = 0; y < HEIGHT; y++) for (int z = 0; z < FlatPatchPlanner.DEPTH; z++)
-            target.put(origin.offset(x, y, z), Blocks.AIR.defaultBlockState());
-
-        buildRoom(target, origin, 0, 0, 14, 8, false);
-        buildObservatory(target, origin);
-        buildEntry(target, origin);
-        put(target, origin.offset(15, 0, 4), Blocks.LODESTONE);
-        put(target, origin.offset(16, 1, 4), Blocks.GLOWSTONE);
-        renderGoatControlPoint(target, origin, state);
-        renderAgents(target, origin, state);
-        renderTicketBoard(target, origin, state);
-        put(target, origin.offset(12, 1, 2), Blocks.LECTERN);
-        put(target, origin.offset(15, 1, 7), Blocks.OAK_SIGN);
-        return target;
-    }
-
-    private void buildRoom(Map<BlockPos, BlockState> target, BlockPos origin, int minX, int minZ, int maxX, int maxZ, boolean glass) {
-        Block wall = glass ? Blocks.GLASS : Blocks.OAK_PLANKS;
-        for (int x = minX; x <= maxX; x++) for (int z = minZ; z <= maxZ; z++) {
-            put(target, origin.offset(x, 0, z), Blocks.SMOOTH_STONE);
-            if (x == minX || x == maxX || z == minZ || z == maxZ) {
-                for (int y = 1; y <= 4; y++) put(target, origin.offset(x, y, z), wall);
-                put(target, origin.offset(x, 5, z), Blocks.GLOWSTONE);
-            }
-        }
-        int doorX = glass ? minX : maxX;
-        put(target, origin.offset(doorX, 1, (minZ + maxZ) / 2), Blocks.AIR);
-        put(target, origin.offset(doorX, 2, (minZ + maxZ) / 2), Blocks.AIR);
-    }
-
-    /** A deliberately dark shell makes the floating graph, rather than Minecraft blocks, the focal point. */
-    private void buildObservatory(Map<BlockPos, BlockState> target, BlockPos origin) {
-        int minX = 17, maxX = 30, minZ = 0, maxZ = 8;
-        for (int x = minX; x <= maxX; x++) for (int z = minZ; z <= maxZ; z++) {
-            put(target, origin.offset(x, 0, z), Blocks.POLISHED_DEEPSLATE);
-            boolean boundary = x == minX || x == maxX || z == minZ || z == maxZ;
-            if (boundary) for (int y = 1; y <= 5; y++) {
-                // The entrance facade remains a dark glass viewing wall; the other sides disappear into black.
-                put(target, origin.offset(x, y, z), x == minX ? Blocks.STAINED_GLASS.black() : Blocks.CONCRETE.black());
-            }
-            put(target, origin.offset(x, 6, z), Blocks.CONCRETE.black());
-        }
-        int doorZ = (minZ + maxZ) / 2;
-        put(target, origin.offset(minX, 1, doorZ), Blocks.AIR);
-        put(target, origin.offset(minX, 2, doorZ), Blocks.AIR);
-        put(target, origin.offset(minX, 3, doorZ), Blocks.AIR);
-        // A thin low-light frame helps players find the observatory without competing with the graph.
-        put(target, origin.offset(minX + 1, 1, doorZ - 1), Blocks.SOUL_LANTERN);
-        put(target, origin.offset(minX + 1, 1, doorZ + 1), Blocks.SOUL_LANTERN);
-    }
-
-    private void buildEntry(Map<BlockPos, BlockState> target, BlockPos origin) {
-        for (int x = 0; x < FlatPatchPlanner.WIDTH; x++) {
-            put(target, origin.offset(x, 0, 9), Blocks.SMOOTH_STONE);
-            put(target, origin.offset(x, 0, 10), Blocks.SMOOTH_STONE);
-            if (x < 14 || x > 16) put(target, origin.offset(x, 1, 10), Blocks.OAK_FENCE);
-        }
-        for (int y = 1; y <= 3; y++) {
-            put(target, origin.offset(14, y, 10), Blocks.OAK_LOG);
-            put(target, origin.offset(16, y, 10), Blocks.OAK_LOG);
-        }
-        put(target, origin.offset(15, 3, 10), Blocks.GLOWSTONE);
-        put(target, origin.offset(12, 1, 10), Blocks.OAK_SIGN);
-        put(target, origin.offset(18, 1, 10), Blocks.OAK_SIGN);
-    }
-
-    private void renderGoatControlPoint(Map<BlockPos, BlockState> target, BlockPos origin, WorldState state) {
-        put(target, origin.offset(15, 0, 3), Blocks.WOOL.purple());
-        put(target, origin.offset(15, 1, 2), Blocks.LECTERN);
-        put(target, origin.offset(15, 1, 6), Blocks.OAK_SIGN);
-        state.agents().stream().filter(WorkspaceBuilder::isGoat).findFirst().ifPresent(agent -> put(target, origin.offset(15, 0, 3), statusBlock(agent)));
-    }
-
-    private void renderAgents(Map<BlockPos, BlockState> target, BlockPos origin, WorldState state) {
-        List<Agent> agents = state.agents().stream().filter(agent -> !isGoat(agent)).limit(4).toList();
-        for (int i = 0; i < agents.size(); i++) {
-            Agent agent = agents.get(i);
-            BlockPos station = origin.offset(3 + i * 3, 1, 4);
-            put(target, station.below(), statusBlock(agent));
-            put(target, station.relative(Direction.NORTH), Blocks.LECTERN);
-        }
-    }
-
-    private void renderAgents(ServerLevel level, BlockPos origin, WorldState state) {
-        Map<String, AgentStation> desired = new HashMap<>();
-        state.agents().stream().filter(WorkspaceBuilder::isGoat).findFirst().ifPresent(agent -> desired.put(agent.id(), new AgentStation(agent, origin.offset(15, 1, 3))));
-        List<Agent> agents = state.agents().stream().filter(agent -> !isGoat(agent)).limit(4).toList();
-        for (int i = 0; i < agents.size(); i++) {
-            Agent agent = agents.get(i);
-            desired.put(agent.id(), new AgentStation(agent, origin.offset(3 + i * 3, 1, 4)));
-        }
-        Map<String, Villager> existing = managedVillagers(level, origin, desired.keySet());
-        desired.forEach((agentId, station) -> {
-            Villager villager = existing.get(agentId);
-            if (villager == null) {
-                spawnVillager(level, station.position(), station.agent());
-            } else {
-                updateVillager(villager, station.position(), station.agent());
-            }
-        });
-    }
-
-    private void renderTicketBoard(Map<BlockPos, BlockState> target, BlockPos origin, WorldState state) {
-        TicketBoardPlanner.Board board = TicketBoardPlanner.plan(state.tasks());
-        for (int column = 0; column < board.lanes().length; column++) {
-            int x = TICKET_BOARD_MIN_X + column * TICKET_BOARD_COLUMN_SPACING;
-            for (int y = 1; y <= TICKET_BOARD_HEADER_Y; y++) {
-                put(target, origin.offset(x, y, TICKET_BOARD_BACKING_Z), Blocks.DARK_OAK_PLANKS);
-                target.put(origin.offset(x, y, TICKET_BOARD_Z), Blocks.OAK_WALL_SIGN.defaultBlockState().setValue(WallSignBlock.FACING, Direction.SOUTH));
-            }
-        }
-    }
-
-    private void renderTicketBoard(ServerLevel level, BlockPos origin, WorldState state) {
-        TicketBoardPlanner.Board board = TicketBoardPlanner.plan(state.tasks());
-        for (int column = 0; column < board.lanes().length; column++) {
-            TicketBoardPlanner.Lane lane = board.lanes()[column];
-            int x = TICKET_BOARD_MIN_X + column * TICKET_BOARD_COLUMN_SPACING;
-            List<TicketBoardPlanner.Card> cards = board.cards(lane);
-            writeSign(level, origin.offset(x, TICKET_BOARD_HEADER_Y, TICKET_BOARD_Z), List.of(lane.label(), cards.size() + " ticket" + (cards.size() == 1 ? "" : "s"), "ADAPTER", "REPORTED"));
-            for (int row = 0; row < TicketBoardPlanner.MAX_CARDS_PER_COLUMN; row++) {
-                List<String> lines = row < cards.size() ? ticketLines(cards.get(row)) : List.of("—", "", "", "");
-                writeSign(level, origin.offset(x, TICKET_BOARD_HEADER_Y - row - 1, TICKET_BOARD_Z), lines);
-            }
-        }
-    }
-
-    private static List<String> ticketLines(TicketBoardPlanner.Card card) {
-        return List.of(abbreviate(card.ticketId(), 15), abbreviate(card.title(), 15), abbreviate(card.reportedStatus().toUpperCase(Locale.ROOT), 15), "");
-    }
-
-    /** Finds tagged mod villagers, removes stale/duplicate ones, and leaves ordinary villagers untouched. */
-    private Map<String, Villager> managedVillagers(ServerLevel level, BlockPos origin, Set<String> desiredAgentIds) {
-        AABB bounds = AABB.encapsulatingFullBlocks(origin, origin.offset(FlatPatchPlanner.WIDTH - 1, HEIGHT, FlatPatchPlanner.DEPTH - 1)).inflate(1);
-        Map<String, Villager> found = new HashMap<>();
-        for (Villager villager : level.getEntities(EntityTypeTest.forClass(Villager.class), bounds, candidate -> true)) {
-            Optional<String> agentId = managedAgentId(villager);
-            if (agentId.isEmpty()) continue;
-            if (!desiredAgentIds.contains(agentId.get()) || found.putIfAbsent(agentId.get(), villager) != null) {
-                villager.discard();
-            }
-        }
-        return found;
-    }
-
-    private static Optional<String> managedAgentId(Villager villager) { return agentIdFor(villager); }
-
-    private static boolean isGoat(Agent agent) { return agent.id().equalsIgnoreCase("goat") || agent.displayName().equalsIgnoreCase("goat"); }
-
-    private Block statusBlock(Agent agent) {
-        return switch (agent.state()) {
-            case WORKING -> Blocks.WOOL.lime();
-            case BLOCKED -> Blocks.WOOL.red();
-            case REVIEWING -> Blocks.WOOL.yellow();
-            case COMPLETE -> Blocks.WOOL.lightBlue();
-            case IDLE -> Blocks.WOOL.gray();
-        };
-    }
-
-    private void spawnVillager(ServerLevel level, BlockPos station, Agent agent) {
-        EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.withDefaultNamespace("villager"));
-        Villager villager = type == null ? null : (Villager) type.create(level, EntitySpawnReason.COMMAND);
-        if (villager == null) return;
-        updateVillager(villager, station, agent);
-        villager.addTag(AGENT_TAG_PREFIX + agent.id());
-        level.addFreshEntity(villager);
-    }
-
-    private void updateVillager(Villager villager, BlockPos station, Agent agent) {
-        villager.setPos(station.getX() + 0.5, station.getY(), station.getZ() + 0.5);
-        villager.setCustomName(Component.literal(agent.displayName() + " • " + agent.state() + " • " + agent.taskId()));
-        villager.setCustomNameVisible(true);
-        villager.setNoAi(true);
-        villager.setPersistenceRequired();
-    }
-
-    /**
-     * Renders the knowledge graph as tagged display entities, never as part of the protected
-     * player-edited block structure. Node labels and their colored items float in a dark room;
-     * edge dots use glowing ink items. Minecraft does not expose a stable public API for a
-     * stretched line display in this version, so dotted luminous links are intentional and keep
-     * refreshes/restarts simple and safe.
-     */
-    private void renderGraphEntities(ServerLevel level, BlockPos origin, WorldState state, String focusedAgentId) {
-        Optional<Agent> focusedAgent = state.agents().stream().filter(agent -> agent.id().equals(focusedAgentId)).findFirst();
-        GraphFocusResolver.Focus focus = focusedAgent.map(agent -> GraphFocusResolver.resolve(agent, state.nodes(), state.edges())).orElse(GraphFocusResolver.Focus.empty());
-        boolean dimUnrelated = focusedAgent.isPresent() && focus.hasNodes();
-        clearGraphEntities(level, origin);
-        Map<String, BlockPos> positions = new HashMap<>();
-        for (GraphLayout.PlacedNode placed : GraphLayout.arrange(state.nodes(), state.edges(), focus.nodeIds())) {
-            GraphNode node = placed.node();
-            BlockPos pos = origin.offset(placed.xOffset(), placed.yOffset(), placed.zOffset());
-            positions.put(node.id(), pos);
-            boolean highlighted = !dimUnrelated || focus.includesNode(node.id());
-            spawnGraphNode(level, pos, node, highlighted);
-        }
-        for (GraphEdge edge : state.edges().stream().sorted(Comparator.comparing(GraphEdge::id)).toList()) {
-            BlockPos start = positions.get(edge.sourceId());
-            BlockPos end = positions.get(edge.targetId());
-            if (start != null && end != null) spawnGraphEdge(level, start, end, edge, !dimUnrelated || focus.includesEdge(edge.id()));
-        }
-    }
-
-    private void clearGraphEntities(ServerLevel level, BlockPos origin) {
-        AABB bounds = AABB.encapsulatingFullBlocks(origin.offset(17, 1, 0), origin.offset(30, 6, 8)).inflate(1);
-        for (Entity entity : level.getEntities(EntityTypeTest.forClass(Entity.class), bounds, candidate -> isManagedGraphEntity(candidate))) entity.discard();
-    }
-
-    private static boolean isManagedGraphEntity(Entity entity) {
-        return entity.entityTags().stream().anyMatch(tag -> tag.startsWith(GRAPH_NODE_TAG_PREFIX) || tag.startsWith(GRAPH_EDGE_TAG_PREFIX));
-    }
-
-    private void spawnGraphNode(ServerLevel level, BlockPos position, GraphNode node, boolean highlighted) {
-        Display.ItemDisplay icon = createEntity(level, "item_display", Display.ItemDisplay.class);
-        if (icon != null) {
-            icon.setPos(position.getX() + 0.5, position.getY() + 0.1, position.getZ() + 0.5);
-            icon.getSlot(0).set(new ItemStack(nodeIcon(node)));
-            icon.setCustomName(Component.literal(abbreviate(node.label(), 36) + "  [" + node.type() + "]"));
-            icon.setCustomNameVisible(true);
-            icon.setNoGravity(true);
-            icon.setGlowingTag(highlighted);
-            icon.addTag(GRAPH_NODE_TAG_PREFIX + node.id());
-            level.addFreshEntity(icon);
-        }
-        // Display entities are visual-only. An invisible Interaction entity gives every node a
-        // consistent click target without making villagers or the room geometry interactive.
-        Interaction hitbox = createEntity(level, "interaction", Interaction.class);
-        if (hitbox != null) {
-            hitbox.setPos(position.getX() + 0.5, position.getY(), position.getZ() + 0.5);
-            hitbox.setNoGravity(true);
-            hitbox.addTag(GRAPH_NODE_TAG_PREFIX + node.id());
-            level.addFreshEntity(hitbox);
-        }
-    }
-
-    private void spawnGraphEdge(ServerLevel level, BlockPos start, BlockPos end, GraphEdge edge, boolean highlighted) {
-        int steps = Math.max(Math.max(Math.abs(end.getX() - start.getX()), Math.abs(end.getY() - start.getY())), Math.abs(end.getZ() - start.getZ()));
-        // Keep the entity count bounded while still leaving a clearly continuous-looking dotted link.
-        int dots = Math.min(steps - 1, 5);
-        for (int i = 1; i <= dots; i++) {
-            double fraction = i / (double) (dots + 1);
-            Display.ItemDisplay dot = createEntity(level, "item_display", Display.ItemDisplay.class);
-            if (dot == null) return;
-            dot.setPos(start.getX() + 0.5 + (end.getX() - start.getX()) * fraction, start.getY() + 0.1 + (end.getY() - start.getY()) * fraction, start.getZ() + 0.5 + (end.getZ() - start.getZ()) * fraction);
-            dot.getSlot(0).set(new ItemStack(Items.GLOW_INK_SAC));
-            dot.setNoGravity(true);
-            dot.setGlowingTag(highlighted);
-            dot.addTag(GRAPH_EDGE_TAG_PREFIX + edge.id());
-            level.addFreshEntity(dot);
-        }
-    }
-
-    @SuppressWarnings("unchecked")
-    private static <T extends Entity> T createEntity(ServerLevel level, String path, Class<T> expectedType) {
-        EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.withDefaultNamespace(path));
-        Entity entity = type == null ? null : type.create(level, EntitySpawnReason.COMMAND);
-        return expectedType.isInstance(entity) ? (T) entity : null;
-    }
-
-    private static net.minecraft.world.item.Item nodeIcon(GraphNode node) {
-        return switch (node.type().toLowerCase(Locale.ROOT)) {
-            case "task", "ticket" -> Items.GOLD_INGOT;
-            case "file" -> Items.LAPIS_LAZULI;
-            case "project" -> Items.AMETHYST_SHARD;
-            case "review" -> Items.EMERALD;
-            case "workspace" -> Items.COMPASS;
-            case "history" -> Items.WRITABLE_BOOK;
-            default -> Items.QUARTZ;
-        };
-    }
-
-
-    private void apply(ServerLevel level, Map<BlockPos, BlockState> target) {
-        target.forEach((position, state) -> {
-            // A block that only differs in what the game adjusts by itself is left alone, so nothing flickers.
-            String actual = ManagedBlockOwnership.describe(level.getBlockState(position).toString());
-            if (!ManagedBlockOwnership.matchesRecorded(ManagedBlockOwnership.describe(state.toString()), actual)) level.setBlock(position, state, 3);
-        });
-    }
-
-    private void renderSigns(ServerLevel level, BlockPos origin, WorldState state) {
-        writeSign(level, origin.offset(12, 1, 10), List.of("BLOCK AGENT", "SPACES", "Enter the", "workspace"));
-        writeSign(level, origin.offset(18, 1, 10), List.of("RIGHT-CLICK", "an agent", "to open its", "notebook"));
-        writeSign(level, origin.offset(15, 1, 6), List.of("GOAT CONTROL", "LEAD AGENT", "TICKETS + REVIEW", "CLICK GOAT/BOARD"));
-        String[] status = state.presentationStatus().split(" • ", 2);
-        writeSign(level, origin.offset(15, 1, 7), List.of("SPACE STATUS", status[0], status.length > 1 ? status[1] : "", "TEXT + COLOR"));
-    }
-
-    private void renderTeamLog(ServerLevel level, BlockPos origin, WorldState state) {
-        BlockPos lecternPos = origin.offset(12, 1, 2);
-        if (level.getBlockEntity(lecternPos) instanceof LecternBlockEntity lectern) {
-            List<String> entries = state.messages().stream().skip(Math.max(0, state.messages().size() - 8)).map(message ->
-                message.from() + " → " + message.to() + ": " + abbreviate(message.body(), 180)).toList();
-            if (entries.isEmpty()) entries = List.of("No team messages yet.", "Right-click an agent to open", "its notebook and send a message.");
-            List<Filterable<Component>> pages = entries.stream().map(line -> (Component) Component.literal(line)).map(Filterable::passThrough).toList();
-            ItemStack book = new ItemStack(Items.WRITTEN_BOOK);
-            book.set(DataComponents.WRITTEN_BOOK_CONTENT, new WrittenBookContent(Filterable.passThrough("Team Conversation"), "Goat", 0, pages, false));
-            lectern.setBook(book);
-        }
-    }
-
-    private static String abbreviate(String text, int max) { return text.length() <= max ? text : text.substring(0, max - 1) + "…"; }
-
-    private void writeSign(ServerLevel level, BlockPos pos, List<String> lines) {
-        if (level.getBlockEntity(pos) instanceof SignBlockEntity sign) {
-            List<Component> text = lines.stream().map(line -> (Component) Component.literal(line)).toList();
-            sign.setText(new SignText(text, List.of(Component.empty(), Component.empty(), Component.empty(), Component.empty()), DyeColor.WHITE, true), SignTextSlot.FRONT);
-            sign.setChanged();
-        }
-    }
-
-    private static void put(Map<BlockPos, BlockState> target, BlockPos pos, Block block) { target.put(pos, block.defaultBlockState()); }
-    private static String describe(BlockPos position) { return position.getX() + ", " + position.getY() + ", " + position.getZ(); }
     private static String selectedAgentId(String candidate, WorldState state) {
         if (candidate == null || candidate.isBlank()) return "";
         return state.agents().stream().anyMatch(agent -> agent.id().equals(candidate)) ? candidate : "";
     }
-    /** Reads the agent from the entity's own saved tag, so clicks keep working after a restart. */
-    public static Optional<String> agentIdFor(Entity entity) {
-        return entity.entityTags().stream().filter(tag -> tag.startsWith(AGENT_TAG_PREFIX)).map(tag -> tag.substring(AGENT_TAG_PREFIX.length())).findFirst();
-    }
-    /**
-     * Resolves only a graph node that belongs to the clicking player's own installed observatory.
-     * A graph display in another player's nearby installation is never a valid interaction target.
-     */
-    public Optional<GraphNode> graphNodeFor(ServerPlayer player, Entity entity, WorldState state) {
-        if (!(player.level() instanceof ServerLevel level)) return Optional.empty();
-        Optional<WorkspaceInstallationStore.Snapshot> installation = WorkspaceInstallationStore.get(level).installationFor(level, player.getUUID());
-        if (installation.isEmpty() || !insideObservatory(installation.get().origin(), entity.blockPosition())) return Optional.empty();
-        Optional<String> nodeId = entity.entityTags().stream().filter(tag -> tag.startsWith(GRAPH_NODE_TAG_PREFIX))
-            .map(tag -> tag.substring(GRAPH_NODE_TAG_PREFIX.length())).findFirst();
-        return nodeId.flatMap(id -> state.nodes().stream().filter(node -> node.id().equals(id)).findFirst());
-    }
 
-    private static boolean insideObservatory(BlockPos origin, BlockPos position) {
-        int x = position.getX() - origin.getX();
-        int y = position.getY() - origin.getY();
-        int z = position.getZ() - origin.getZ();
-        return x >= 17 && x <= 30 && y >= 0 && y <= 6 && z >= 0 && z <= 8;
-    }
-    /** Board coordinates are used only to route a player to Goat's existing notebook. */
+    /** Reads the agent from the entity's own saved tag, so clicks keep working after a restart. */
+    public static Optional<String> agentIdFor(Entity entity) { return ObservatoryEntities.tagged(entity, ObservatoryEntities.AGENT_TAG); }
+
+    /** The sky's stars are not clickable yet; the graph opens with its key. */
+    public Optional<GraphNode> graphNodeFor(ServerPlayer player, Entity entity, WorldState state) { return Optional.empty(); }
+
+    /** Whether a clicked block is part of some observatory's ticket board. */
     public boolean isTicketBoard(ServerLevel level, BlockPos position) {
         for (WorkspaceInstallationStore.Snapshot installation : WorkspaceInstallationStore.get(level).installationsFor(level).values()) {
-            BlockPos origin = installation.origin();
-            int relativeX = position.getX() - origin.getX();
-            int relativeY = position.getY() - origin.getY();
-            int relativeZ = position.getZ() - origin.getZ();
-            if (relativeZ >= TICKET_BOARD_Z && relativeZ <= TICKET_BOARD_BACKING_Z
-                && relativeY >= 1 && relativeY <= TICKET_BOARD_HEADER_Y
-                && relativeX >= TICKET_BOARD_MIN_X && relativeX <= TICKET_BOARD_MIN_X + TICKET_BOARD_COLUMN_SPACING * (TicketBoardPlanner.Lane.values().length - 1)) return true;
+            if (installation.isOldWorkshop()) continue;
+            int x = position.getX() - installation.origin().getX(), y = position.getY() - installation.origin().getY(), z = position.getZ() - installation.origin().getZ();
+            if (z == ObservatoryPlan.BOARD_Z && y >= ObservatoryPlan.BOARD_MIN_Y && y <= ObservatoryPlan.BOARD_MAX_Y && x >= ObservatoryPlan.BOARD_MIN_X && x <= ObservatoryPlan.BOARD_MAX_X
+                && BlockReconciler.PLAYER.equals(installation.recorded().get(position)) == false) return true;
         }
         return false;
     }
-    public record BuildResult(boolean built, boolean refreshed, String message, int agentCount, int nodeCount, int edgeCount) { }
-    public record RefreshResult(int refreshedInstallations, int protectedInstallations) { }
-    private record AgentStation(Agent agent, BlockPos position) { }
 
-    private record MinecraftSurface(ServerLevel level) implements FlatPatchPlanner.Surface {
-        @Override public int groundY(int x, int z) { return level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1; }
-        @Override public boolean hasSafeGround(int x, int y, int z) {
-            BlockState state = level.getBlockState(new BlockPos(x, y, z));
-            return state.isSolid() && state.getFluidState().isEmpty();
-        }
-        @Override public boolean isClear(int x, int y, int z) { return level.getBlockState(new BlockPos(x, y, z)).isAir(); }
+    /** {@code shown} is how many agents have a place on the deck; {@code playerCells} how many cells are the player's own. */
+    public record BuildResult(boolean built, boolean refreshed, String message, int shown, int playerCells) { }
+    /** {@code protectedInstallations} counts cells newly found to be a player's and left alone. */
+    public record RefreshResult(int refreshedInstallations, int protectedInstallations) { }
+
+    private record MinecraftSurface(ServerLevel level) implements SitePlanner.Surface {
+        @Override public int topY(int x, int z) { return level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z) - 1; }
+        @Override public int buildLimit() { return level.getMaxY(); }
     }
 }

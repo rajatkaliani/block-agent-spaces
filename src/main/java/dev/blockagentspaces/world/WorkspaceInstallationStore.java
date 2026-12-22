@@ -7,7 +7,6 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.datafix.DataFixTypes;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.saveddata.SavedDataType;
 
@@ -67,6 +66,7 @@ final class WorkspaceInstallationStore extends SavedData {
         Map<BlockPos, String> recorded = new HashMap<>();
         installation.ownedBlocks.forEach((packedPosition, description) -> {
             try {
+                if (BlockReconciler.PLAYER.equals(description)) { recorded.put(BlockPos.of(Long.parseLong(packedPosition)), description); return; }
                 // Older saves hold only the block id; newer ones hold the full state. Both are understood.
                 Identifier identifier = Identifier.tryParse(ManagedBlockOwnership.blockId(description));
                 if (identifier != null && BuiltInRegistries.BLOCK.containsKey(identifier)) recorded.put(BlockPos.of(Long.parseLong(packedPosition)), description);
@@ -91,11 +91,19 @@ final class WorkspaceInstallationStore extends SavedData {
         return focusInstallation(level, playerId, "");
     }
 
-    void saveInstallation(ServerLevel level, UUID playerId, BlockPos origin, Map<BlockPos, BlockState> expected, String focusedAgentId) {
+    /** {@code recorded} holds, for each cell, the block we placed there or {@link BlockReconciler#PLAYER}. */
+    void saveInstallation(ServerLevel level, UUID playerId, BlockPos origin, Map<BlockPos, String> recorded, String focusedAgentId) {
         Map<String, String> ownedBlocks = new HashMap<>();
-        expected.forEach((position, state) -> ownedBlocks.put(Long.toString(position.asLong()), ManagedBlockOwnership.describe(state.toString())));
+        recorded.forEach((position, description) -> ownedBlocks.put(Long.toString(position.asLong()), description));
+        Installation previous = installations.get(playerId.toString());
+        if (previous != null && previous.ownedBlocks.equals(ownedBlocks) && previous.focusedAgentId.equals(safeAgentId(focusedAgentId))
+            && previous.originX == origin.getX() && previous.originY == origin.getY() && previous.originZ == origin.getZ()) return;
         installations.put(playerId.toString(), new Installation(level.dimension().identifier().toString(), origin.getX(), origin.getY(), origin.getZ(), ownedBlocks, safeAgentId(focusedAgentId)));
         setDirty();
+    }
+
+    void remove(UUID playerId) {
+        if (installations.remove(playerId.toString()) != null) setDirty();
     }
 
     private static String safeAgentId(String value) {
@@ -105,7 +113,12 @@ final class WorkspaceInstallationStore extends SavedData {
     }
 
     /** {@code recorded} maps each managed position to the block this installation last placed there. */
-    record Snapshot(BlockPos origin, Map<BlockPos, String> recorded, String focusedAgentId) { }
+    record Snapshot(BlockPos origin, Map<BlockPos, String> recorded, String focusedAgentId) {
+        /** A room saved by a version from before the observatory: it holds none of the mod's own blocks. */
+        boolean isOldWorkshop() {
+            return !recorded.isEmpty() && recorded.values().stream().noneMatch(description -> description.startsWith(ObservatoryBlockNames.NAMESPACE + ":"));
+        }
+    }
 
     private record Installation(String dimension, int originX, int originY, int originZ, Map<String, String> ownedBlocks, String focusedAgentId) {
         Installation withFocusedAgentId(String agentId) { return new Installation(dimension, originX, originY, originZ, ownedBlocks, agentId); }
