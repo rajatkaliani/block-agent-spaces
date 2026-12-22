@@ -5,6 +5,6 @@
   "name": "Block Agent Spaces tests",
   "environment": "*",
   "entrypoints": {
-    "fabric-client-gametest": ["dev.blockagentspaces.test.WorkspaceScreenshotTest"]
+    "fabric-client-gametest": ["dev.blockagentspaces.test.WorkspaceScreenshotTest", "dev.blockagentspaces.test.JobWalkthroughTest"]
   }
 }

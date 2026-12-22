@@ -61,6 +61,10 @@ tasks.withType(Test).configureEach { useJUnitPlatform() }
 tasks.named('runClient') {
     systemProperty 'blockagentspaces.bridge.demo', 'true'
 }
+// The walkthrough posts updates through the real bridge, like an adapter would.
+tasks.matching { it.name == 'runClientGameTest' }.configureEach {
+    systemProperty 'blockagentspaces.bridge.demo', 'true'
+}
 
 dependencies {
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
