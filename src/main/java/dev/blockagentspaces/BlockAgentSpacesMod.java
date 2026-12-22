@@ -10,6 +10,12 @@ import dev.blockagentspaces.network.ConversationPayloads;
 import dev.blockagentspaces.network.GraphPayloads;
 import dev.blockagentspaces.graph.GraphSnapshot;
 import dev.blockagentspaces.world.WorkspaceBuilder;
+import dev.blockagentspaces.world.ObservatoryBlocks;
+import dev.blockagentspaces.network.TeamPayloads;
+import dev.blockagentspaces.team.TeamBroadcaster;
+import dev.blockagentspaces.bridge.BridgeAccessPolicy;
+import net.fabricmc.loader.api.FabricLoader;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -25,10 +31,24 @@ public final class BlockAgentSpacesMod implements ModInitializer {
     private final WorkspaceBuilder workspaceBuilder = new WorkspaceBuilder();
     private final WorkspaceAutoRefresher autoRefresher = new WorkspaceAutoRefresher(worldState, workspaceBuilder);
     private final RuntimeStatePersistence runtimePersistence = new RuntimeStatePersistence(worldState);
-    private final LocalBridge bridge = new LocalBridge(worldState, autoRefresher::requestExternalUpdate);
+    /** The game makes its own pairing token and keeps it here; a runner on the same computer reads it. */
+    public static final String TOKEN_FILE = "block_agent_spaces/bridge-token.txt";
+    private final LocalBridge bridge = new LocalBridge(worldState, LocalBridge.PORT,
+        BridgeAccessPolicy.fromEnvironmentOrFile(FabricLoader.getInstance().getConfigDir().resolve(TOKEN_FILE)), autoRefresher::requestExternalUpdate);
+    private final TeamBroadcaster team = new TeamBroadcaster(worldState, bridge);
 
     @Override
     public void onInitialize() {
+        ObservatoryBlocks.register();
+        PayloadTypeRegistry.clientboundPlay().register(TeamPayloads.Status.TYPE, TeamPayloads.Status.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(TeamPayloads.RunDetail.TYPE, TeamPayloads.RunDetail.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(TeamPayloads.GiveWork.TYPE, TeamPayloads.GiveWork.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(TeamPayloads.Answer.TYPE, TeamPayloads.Answer.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(TeamPayloads.Decide.TYPE, TeamPayloads.Decide.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(TeamPayloads.AgentAction.TYPE, TeamPayloads.AgentAction.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(TeamPayloads.RunRequest.TYPE, TeamPayloads.RunRequest.CODEC);
+        team.registerReceivers();
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> team.sendTo(handler.getPlayer()));
         PayloadTypeRegistry.clientboundPlay().register(ConversationPayloads.Open.TYPE, ConversationPayloads.Open.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(ConversationPayloads.Update.TYPE, ConversationPayloads.Update.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(ConversationPayloads.SendResult.TYPE, ConversationPayloads.SendResult.CODEC);
@@ -72,6 +92,7 @@ public final class BlockAgentSpacesMod implements ModInitializer {
             WorkspaceAutoRefresher.RefreshReport report = autoRefresher.tick(server);
             if (report.protectedInstallations() > 0) LOGGER.warn("Skipped {} Block Agent Spaces refresh(es) because player changes were protected", report.protectedInstallations());
             runtimePersistence.tick(server);
+            team.tick(server);
         });
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
             boolean restored = runtimePersistence.restore(server);
