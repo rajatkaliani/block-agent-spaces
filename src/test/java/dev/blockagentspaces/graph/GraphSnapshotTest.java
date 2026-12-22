@@ -53,17 +53,18 @@ class GraphSnapshotTest {
         assertTrue(graph.edges().stream().anyMatch(e -> e.source().equals("z-focus") && e.target().equals("z-linked")));
     }
 
-    @Test void directoryIncludesGoatBeforeWorkersAndHonorsItsPacketBound() {
+    @Test void directoryIncludesGoatBeforeWorkersUpToTheAgentLimit() {
         WorldState state = new WorldState();
-        for (int i = 0; i < 130; i++) state.putAgent(new Agent(String.format("worker-%03d", i), "Worker", AgentState.IDLE,
+        for (int i = 0; i < WorldState.MAX_AGENTS - 1; i++) state.putAgent(new Agent(String.format("worker-%03d", i), "Worker", AgentState.IDLE,
             "", "", "", "", "", "", "", List.of(), Instant.EPOCH));
         state.putAgent(new Agent("goat", "Goat", AgentState.WORKING, "triage", "", "", "", "", "", "", List.of(), Instant.EPOCH));
 
         GraphPayloads.Open graph = GraphSnapshot.from(state, "");
 
-        assertEquals(GraphPayloads.MAX_AGENTS, graph.agents().size());
+        assertEquals(WorldState.MAX_AGENTS, graph.agents().size());
         assertEquals("goat", graph.agents().getFirst().id());
         assertEquals("triage", graph.agents().getFirst().task());
-        assertTrue(graph.truncated());
+        assertThrows(IllegalArgumentException.class, () -> state.putAgent(new Agent("one-too-many", "Worker", AgentState.IDLE,
+            "", "", "", "", "", "", "", List.of(), Instant.EPOCH)));
     }
 }
