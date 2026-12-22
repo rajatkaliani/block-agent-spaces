@@ -24,6 +24,8 @@ public final class WorldState {
     private final Map<String, Task> tasks = new ConcurrentHashMap<>();
     private final Map<String, GraphNode> nodes = new ConcurrentHashMap<>();
     private final Map<String, GraphEdge> edges = new ConcurrentHashMap<>();
+    /** Each agent's identity slot (its colour), given once and kept for as long as the agent exists. */
+    private final Map<String, Integer> identities = new ConcurrentHashMap<>();
     private final Map<String, Command> commands = new ConcurrentHashMap<>();
     private final Map<String, HumanRequest> requests = new ConcurrentHashMap<>();
     private final Map<String, Run> runs = new ConcurrentHashMap<>();
@@ -41,7 +43,10 @@ public final class WorldState {
     private volatile boolean externalUpdates;
     private volatile boolean restoredExternalData;
 
-    public void putAgent(Agent agent) { room(agents, agent.id(), MAX_AGENTS, "agent"); demo(demoAgents, agent.id()); agents.put(agent.id(), agent); event("agent.updated", agent.id()); }
+    public void putAgent(Agent agent) { room(agents, agent.id(), MAX_AGENTS, "agent"); demo(demoAgents, agent.id()); agents.put(agent.id(), agent); identify(agent.id()); event("agent.updated", agent.id()); }
+    private synchronized void identify(String id) { identities.keySet().retainAll(agents.keySet()); if (!identities.containsKey(id)) identities.put(id, dev.blockagentspaces.team.Identity.assign(id, identities.values())); }
+    /** The agent's identity slot: which of the twelve colours is its own. It does not change with state. */
+    public int identity(String id) { Integer slot = identities.get(id); return slot != null ? slot : dev.blockagentspaces.team.Identity.preferred(id); }
     public void putTask(Task task) { room(tasks, task.id(), MAX_TASKS, "task"); demo(demoTasks, task.id()); tasks.put(task.id(), task); event("task.updated", task.id()); }
     public void putNode(GraphNode node) { room(nodes, node.id(), MAX_NODES, "graph node"); demo(demoNodes, node.id()); nodes.put(node.id(), node); event("graph.node.updated", node.id()); }
     public void putEdge(GraphEdge edge) { room(edges, edge.id(), MAX_EDGES, "graph edge"); demo(demoEdges, edge.id()); edges.put(edge.id(), edge); event("graph.edge.updated", edge.id()); }
@@ -53,7 +58,7 @@ public final class WorldState {
         event("graph.updated", "batch");
     }
 
-    public boolean removeAgent(String id) { boolean removed = agents.remove(id) != null; if (removed) event("agent.removed", id); return removed; }
+    public boolean removeAgent(String id) { boolean removed = agents.remove(id) != null; if (removed) { identities.remove(id); event("agent.removed", id); } return removed; }
     public boolean removeTask(String id) { boolean removed = tasks.remove(id) != null; if (removed) event("task.removed", id); return removed; }
     public boolean removeEdge(String id) { boolean removed = edges.remove(id) != null; if (removed) event("graph.edge.removed", id); return removed; }
     /** A node takes its links with it; a link to nothing would be a lie on the map. */
@@ -158,7 +163,7 @@ public final class WorldState {
     /** Example data must never sit beside real data looking equally real. */
     private void clearDemoData() {
         if (!showingDemoData() && demoEdges.isEmpty()) return;
-        demoAgents.forEach(agents::remove); demoTasks.forEach(tasks::remove); demoNodes.forEach(nodes::remove); demoEdges.forEach(edges::remove);
+        demoAgents.forEach(agents::remove); demoAgents.forEach(identities::remove); demoTasks.forEach(tasks::remove); demoNodes.forEach(nodes::remove); demoEdges.forEach(edges::remove);
         edges.values().removeIf(edge -> !nodes.containsKey(edge.sourceId()) || !nodes.containsKey(edge.targetId()));
         demoAgents.clear(); demoTasks.clear(); demoNodes.clear(); demoEdges.clear();
         event("presentation.updated", "demo-cleared");
@@ -222,7 +227,8 @@ public final class WorldState {
             tail(events, MAX_PERSISTED_EVENTS),
             acknowledgements.entrySet().stream().sorted(Map.Entry.comparingByKey()).limit(MAX_PERSISTED_ACKNOWLEDGEMENTS).collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue, (a, b) -> a, LinkedHashMap::new)),
             nextEventSequence.get(),
-            externalUpdates || restoredExternalData
+            externalUpdates || restoredExternalData,
+            new TreeMap<>(identities), commands(), requests(), runs()
         );
     }
 
@@ -231,7 +237,16 @@ public final class WorldState {
         agents.clear(); tasks.clear(); nodes.clear(); edges.clear(); messages.clear(); events.clear(); acknowledgements.clear();
         commands.clear(); requests.clear(); runs.clear(); runner = null; lastHeardAt = null;
         demoAgents.clear(); demoTasks.clear(); demoNodes.clear(); demoEdges.clear();
+        identities.clear();
         snapshot.agents().forEach(agent -> agents.put(agent.id(), agent));
+        // Saved colours first, so nobody changes; anyone without one is then given a free one.
+        snapshot.identities().forEach((id, slot) -> { if (agents.containsKey(id)) identities.put(id, Math.floorMod(slot, dev.blockagentspaces.team.Identity.COLOURS.length)); });
+        snapshot.agents().forEach(agent -> identify(agent.id()));
+        // What was asked, what agents are waiting to hear and what they finished outlive a restart,
+        // so an answer still reaches a runner that kept going and finished work can still be reviewed.
+        snapshot.commands().stream().limit(MAX_COMMANDS).forEach(command -> commands.put(command.id(), command));
+        snapshot.requests().stream().limit(MAX_REQUESTS).forEach(request -> requests.put(request.id(), request));
+        snapshot.runs().stream().limit(MAX_RUNS).forEach(run -> runs.put(run.id(), run));
         snapshot.tasks().forEach(task -> tasks.put(task.id(), task));
         snapshot.nodes().forEach(node -> nodes.put(node.id(), node));
         snapshot.edges().forEach(edge -> edges.put(edge.id(), edge));
@@ -288,13 +303,20 @@ public final class WorldState {
 
     public record PersistenceSnapshot(List<Agent> agents, List<Task> tasks, List<GraphNode> nodes, List<GraphEdge> edges,
                                       List<AgentMessage> messages, List<BridgeEvent> events, Map<String, Long> acknowledgements,
-                                      long nextEventSequence, boolean hadExternalData) {
+                                      long nextEventSequence, boolean hadExternalData, Map<String, Integer> identities,
+                                      List<Command> commands, List<HumanRequest> requests, List<Run> runs) {
+        public PersistenceSnapshot(List<Agent> agents, List<Task> tasks, List<GraphNode> nodes, List<GraphEdge> edges, List<AgentMessage> messages,
+                                   List<BridgeEvent> events, Map<String, Long> acknowledgements, long nextEventSequence, boolean hadExternalData) {
+            this(agents, tasks, nodes, edges, messages, events, acknowledgements, nextEventSequence, hadExternalData, Map.of(), List.of(), List.of(), List.of());
+        }
         public PersistenceSnapshot {
+            identities = Map.copyOf(identities); commands = List.copyOf(commands); requests = List.copyOf(requests); runs = List.copyOf(runs);
             agents = List.copyOf(agents); tasks = List.copyOf(tasks); nodes = List.copyOf(nodes); edges = List.copyOf(edges);
             messages = List.copyOf(messages); events = List.copyOf(events); acknowledgements = Map.copyOf(acknowledgements);
         }
         public boolean isEmpty() {
-            return agents.isEmpty() && tasks.isEmpty() && nodes.isEmpty() && edges.isEmpty() && messages.isEmpty() && !hadExternalData;
+            return agents.isEmpty() && tasks.isEmpty() && nodes.isEmpty() && edges.isEmpty() && messages.isEmpty() && !hadExternalData
+                && commands.isEmpty() && requests.isEmpty() && runs.isEmpty();
         }
     }
 }
