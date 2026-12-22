@@ -23,6 +23,8 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 public final class JobWalkthroughTest implements FabricClientGameTest {
     private static final String[] STATES = {"working", "blocked", "reviewing", "complete", "idle"};
     private final HttpClient http = HttpClient.newHttpClient();
+    private volatile String heartbeat;
+    private volatile boolean beating;
 
     @Override
     public void runTest(ClientGameTestContext context) {
@@ -69,6 +71,7 @@ public final class JobWalkthroughTest implements FabricClientGameTest {
             ground(context, world, "5-notebook", 0, 1, 12, 180, -4, () -> context.runOnClient(client -> ClientPlayNetworking.send(new GraphPayloads.OpenAgent("ada"))));
 
             // Nothing is heard from the runner for longer than its allowed silence.
+            heartbeat = null;
             context.waitTicks(520);
             ground(context, world, "6-runner-offline", 0, 1, 12, 180, -4);
             ground(context, world, "6-runner-offline-close", 6, 1, 0, 250, -14);
@@ -160,7 +163,7 @@ public final class JobWalkthroughTest implements FabricClientGameTest {
 
     /** A lead and five agents in every state, with a question waiting, a passed run to review and a failed one. */
     private void realTeam() {
-        post("/v1/runner", "{\"id\":\"runner\",\"repo\":\"my-app\",\"checks\":{\"git\":\"ok: 2.45\",\"claude\":\"ok: signed in\",\"codex\":\"ok: signed in\"}}");
+        runnerSays("{\"id\":\"runner\",\"repo\":\"my-app\",\"checks\":{\"git\":\"ok: 2.45\",\"claude\":\"ok: signed in\",\"codex\":\"ok: signed in\"}}");
         post("/v1/tasks", "{\"id\":\"T-1\",\"title\":\"Fix the login redirect\",\"status\":\"in_progress\"}");
         post("/v1/tasks", "{\"id\":\"T-2\",\"title\":\"Add rate limiting\",\"status\":\"blocked\"}");
         post("/v1/tasks", "{\"id\":\"T-3\",\"title\":\"Migrate user table\",\"status\":\"in_review\"}");
@@ -180,7 +183,7 @@ public final class JobWalkthroughTest implements FabricClientGameTest {
 
     /** Twenty agents, sixty tickets and three hundred graph nodes. */
     private void messyProject() {
-        post("/v1/runner", "{\"id\":\"runner\",\"repo\":\"my-app\",\"checks\":{\"git\":\"ok: 2.45\",\"claude\":\"ok: signed in\",\"codex\":\"missing: run codex login\"}}");
+        runnerSays("{\"id\":\"runner\",\"repo\":\"my-app\",\"checks\":{\"git\":\"ok: 2.45\",\"claude\":\"ok: signed in\",\"codex\":\"missing: run codex login\"}}");
         // 240 files in nine folders, a dozen of them imported from everywhere, and a node for each ticket.
         String[] folders = {"src/auth", "src/api", "src/ui", "src/db", "src/billing", "src/search", "tests/auth", "tests/api", "docs"};
         String[] names = {"Session", "Token", "Router", "Cache", "Query", "Form", "Invoice", "Index", "Mapper", "Client"};
@@ -197,6 +200,23 @@ public final class JobWalkthroughTest implements FabricClientGameTest {
         for (int i = 0; i < 60; i++) post("/v1/tasks", "{\"id\":\"M-" + (100 + i) + "\",\"title\":\"Ticket " + i + " with a fairly long title\",\"status\":\"" + statuses[i % statuses.length] + "\"}");
         for (int i = 0; i < 20; i++) post("/v1/agents", "{\"id\":\"agent-" + i + "\",\"displayName\":\"Agent " + i + "\",\"state\":\"" + STATES[i % STATES.length]
             + "\",\"taskId\":\"M-" + (100 + i) + "\",\"graphFocus\":[\"node-" + i + "\"],\"detail\":\"Working through module " + i + "\"}");
+    }
+
+    /** Like a real runner, keeps saying it is there every few seconds until {@link #heartbeat} is cleared. */
+    private void runnerSays(String body) {
+        post("/v1/runner", body);
+        heartbeat = body;
+        if (beating) return;
+        beating = true;
+        Thread thread = new Thread(() -> {
+            while (true) {
+                try { Thread.sleep(3000); } catch (InterruptedException stopped) { return; }
+                String body2 = heartbeat;
+                if (body2 != null) try { post("/v1/runner", body2); } catch (RuntimeException gameClosed) { return; }
+            }
+        }, "walkthrough-runner");
+        thread.setDaemon(true);
+        thread.start();
     }
 
     private void post(String path, String body) {
