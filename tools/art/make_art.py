@@ -105,15 +105,31 @@ def speckle(base, seed, spread=0.06, size=16):
     return image
 
 
-def tex_deck():
-    image = speckle(P.NIGHT_LIGHT, 1, 0.05)
-    draw = ImageDraw.Draw(image)
-    for line in (0, 8):
-        draw.line([(0, line), (15, line)], fill=P.NIGHT_EDGE + (255,))
-        draw.line([(line, 0), (line, 15)], fill=P.NIGHT_EDGE + (255,))
-    for x, y in ((3, 4), (12, 3), (5, 12), (11, 11)):
-        image.putpixel((x, y), mix(P.NIGHT_LIGHT, P.STARLIGHT, 0.35) + (255,))
+def tex_deck(stars=()):
+    """A night-slate floor tile. Variants carry a few faint stars so a wide deck never reads as one stamp."""
+    image = speckle(P.NIGHT_LIGHT, 1 + len(stars) * 7, 0.04)
+    seam, lift = mix(P.NIGHT_LIGHT, P.NIGHT_EDGE, 0.75), shade(P.NIGHT_LIGHT, 1.12)
+    for i in range(16):
+        image.putpixel((i, 0), seam + (255,))
+        image.putpixel((0, i), seam + (255,))
+    for i in range(1, 16):
+        image.putpixel((i, 1), lift + (255,))
+        image.putpixel((1, i), lift + (255,))
+    for x, y, strength in stars:
+        image.putpixel((x, y), mix(P.NIGHT_LIGHT, P.STARLIGHT, strength) + (255,))
+        if strength > 0.6:
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                image.putpixel((x + dx, y + dy), mix(P.NIGHT_LIGHT, P.STARLIGHT, 0.18) + (255,))
     return image
+
+
+# name: (stars as x, y, brightness; how often it is chosen)
+DECK_VARIANTS = {
+    "deck": ((), 10),
+    "deck_star_a": (((10, 6, 0.8),), 2),
+    "deck_star_b": (((5, 11, 0.4), (12, 4, 0.3)), 3),
+    "deck_star_c": (((4, 5, 0.5), (8, 8, 0.75), (12, 12, 0.35)), 1),
+}
 
 
 def tex_deck_inlay():
@@ -140,16 +156,22 @@ def tex_wall():
 
 
 def tex_brass():
+    """A polished plate: a diagonal sheen, a bevelled edge and four rivets, so it reads as metal and not planks."""
     image = Image.new("RGBA", (16, 16))
     rng = random.Random(3)
     for y in range(16):
-        tone = 0.92 + 0.14 * ((y * 7) % 5) / 4
         for x in range(16):
-            image.putpixel((x, y), shade(P.BRASS, tone + rng.uniform(-0.03, 0.03)) + (255,))
+            sheen = max(0.0, 1 - abs((x + y) - 12) / 5.0) * 0.16
+            image.putpixel((x, y), shade(P.BRASS, 0.93 + sheen + rng.uniform(-0.025, 0.025)) + (255,))
     draw = ImageDraw.Draw(image)
     draw.rectangle([0, 0, 15, 15], outline=P.BRASS_DARK + (255,))
-    for x, y in ((2, 2), (13, 2), (2, 13), (13, 13)):
-        image.putpixel((x, y), P.BRASS_LIGHT + (255,))
+    draw.line([(1, 1), (14, 1)], fill=P.BRASS_LIGHT + (255,))
+    draw.line([(1, 1), (1, 14)], fill=P.BRASS_LIGHT + (255,))
+    draw.line([(2, 14), (14, 14)], fill=shade(P.BRASS, 0.78) + (255,))
+    draw.line([(14, 2), (14, 14)], fill=shade(P.BRASS, 0.78) + (255,))
+    for x, y in ((3, 3), (12, 3), (3, 12), (12, 12)):
+        image.putpixel((x, y), P.BRASS_DARK + (255,))
+        image.putpixel((x, y - 1), P.BRASS_LIGHT + (255,))
     return image
 
 
@@ -260,6 +282,13 @@ def blocks():
     for name in list(CUBES) + ["plinth"] + list(LAMPS):
         write_json(os.path.join(ASSETS, "blockstates", name + ".json"), {"variants": {"": {"model": f"{MOD}:block/{name}"}}})
         write_json(os.path.join(ASSETS, "items", name + ".json"), {"model": {"type": "minecraft:model", "model": f"{MOD}:block/{name}"}})
+    # The deck picks among its variants by position, the way vanilla varies grass and stone.
+    for name, (stars, weight) in DECK_VARIANTS.items():
+        save(tex_deck(stars), "textures", "block", name + ".png")
+        write_json(os.path.join(ASSETS, "models", "block", name + ".json"),
+                   {"parent": "minecraft:block/cube_all", "textures": {"all": f"{MOD}:block/{name}"}})
+    write_json(os.path.join(ASSETS, "blockstates", "deck.json"),
+               {"variants": {"": [{"model": f"{MOD}:block/{name}", "weight": weight} for name, (_, weight) in DECK_VARIANTS.items()]}})
 
 
 # ---------------------------------------------------------------- figures and props (cuboid models)
