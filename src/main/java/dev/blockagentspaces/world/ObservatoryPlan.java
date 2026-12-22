@@ -63,6 +63,9 @@ public final class ObservatoryPlan {
         return Collections.unmodifiableList(list);
     }
 
+    /** Whether a cell lies inside the box the plan builds in; the stair outside it is the only thing that does not. */
+    public static boolean inEnvelope(int x, int y, int z) { return x >= 0 && x < WIDTH && z >= 0 && z < DEPTH && y >= 0 && y <= HEIGHT; }
+
     public static boolean onDeck(int x, int z) {
         double dx = (x - CENTER_X) / 20.5, dz = (z - CENTER_Z) / 15.5;
         return x >= 0 && x < WIDTH && z >= 0 && z < DEPTH && dx * dx + dz * dz <= 1.0;
@@ -77,6 +80,13 @@ public final class ObservatoryPlan {
      * name per occupied station, in station order; {@code leadLamp} is null when there is no lead.
      */
     public static Map<Cell, String> blocks(List<String> lamps, String leadLamp) {
+        Map<Integer, String> byStation = new LinkedHashMap<>();
+        for (int i = 0; i < Math.min(lamps.size(), MAX_STATIONS); i++) byStation.put(i, lamps.get(i));
+        return blocks(byStation, leadLamp);
+    }
+
+    /** The same, for a team whose occupied stations are not the first ones: station index to lamp block name. */
+    public static Map<Cell, String> blocks(Map<Integer, String> lampsByStation, String leadLamp) {
         Map<Cell, String> blocks = new LinkedHashMap<>();
         for (int x = 0; x < WIDTH; x++) for (int z = 0; z < DEPTH; z++) {
             if (!onDeck(x, z)) continue;
@@ -101,12 +111,13 @@ public final class ObservatoryPlan {
 
         blocks.put(LEAD.marker(), ObservatoryBlockNames.BRASS);
         if (leadLamp != null) { blocks.put(LEAD.lampPost(), ObservatoryBlockNames.WALL); blocks.put(LEAD.lamp(), leadLamp); }
-        for (int i = 0; i < Math.min(lamps.size(), MAX_STATIONS); i++) {
-            Station station = STATIONS.get(i);
+        lampsByStation.forEach((index, lamp) -> {
+            if (index < 0 || index >= MAX_STATIONS) return;
+            Station station = STATIONS.get(index);
             blocks.put(station.marker(), ObservatoryBlockNames.PLINTH);
             blocks.put(station.lampPost(), ObservatoryBlockNames.WALL);
-            blocks.put(station.lamp(), lamps.get(i));
-        }
+            blocks.put(station.lamp(), lamp);
+        });
         return blocks;
     }
 

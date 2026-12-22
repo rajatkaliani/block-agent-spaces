@@ -38,14 +38,25 @@ class WordingTest {
     @Test void everyLaneHasTheSameNumberOfLinesAndCountsWhatItCannotList() {
         List<Task> tasks = new java.util.ArrayList<>();
         for (int i = 0; i < 9; i++) tasks.add(new Task("t" + i, "Ticket " + i, "", "open", Instant.EPOCH));
+        tasks.add(new Task("b", "Stuck", "", "blocked", Instant.EPOCH));
         TicketBoardPlanner.Board board = TicketBoardPlanner.plan(tasks);
 
-        List<Wording.Line> ready = Wording.lane(board, TicketBoardPlanner.Lane.READY), done = Wording.lane(board, TicketBoardPlanner.Lane.ACCEPTED);
+        List<Wording.Line> ready = Wording.laneCards(board, TicketBoardPlanner.Lane.READY), done = Wording.laneCards(board, TicketBoardPlanner.Lane.ACCEPTED);
 
+        assertEquals(Wording.LANE_LINES, ready.size());
         assertEquals(ready.size(), done.size());
-        assertEquals("READY  9", ready.getFirst().plain());
-        assertEquals("+3 more", ready.get(7).plain());
-        assertEquals("nothing here", done.get(1).plain());
+        assertEquals("+3 more", ready.get(6).plain());
+        assertEquals("nothing here", done.getFirst().plain());
+        assertEquals("9", Wording.laneCount(board, TicketBoardPlanner.Lane.READY).getFirst().plain());
+        assertTrue(Wording.laneCount(board, TicketBoardPlanner.Lane.BLOCKED).getFirst().plain().endsWith(" 1"), "a blocked ticket gets a shape as well as a colour");
+    }
+
+    @Test void theSetupPostSaysInWordsWhetherAgentsCanBeStarted() {
+        TeamView.Source live = new TeamView.Source(TeamView.SourceKind.LIVE, 0, "LIVE");
+        assertTrue(Wording.setupPost(live, 0, false).get(1).plain().endsWith("NOT CONNECTED"));
+        assertTrue(Wording.setupPost(live, 2, true).get(1).plain().endsWith("2 THINGS MISSING"));
+        assertTrue(Wording.setupPost(live, 0, true).get(1).plain().endsWith("READY"));
+        assertTrue(Wording.setupPost(new TeamView.Source(TeamView.SourceKind.RUNNER_OFFLINE, 90, "x"), 0, true).get(1).plain().endsWith("OFFLINE"));
     }
 
     @Test void theBannerIsSilentWhenLiveAndPlainWhenNot() {

@@ -70,16 +70,45 @@ public final class Wording {
         };
     }
 
-    /** One lane of the ticket board, always the same number of lines so the headers line up. */
-    public static List<Line> lane(TicketBoardPlanner.Board board, TicketBoardPlanner.Lane lane) {
+    /** How many card lines a lane always has, so every lane's first card starts at the same height. */
+    public static final int LANE_LINES = TicketBoardPlanner.MAX_CARDS_PER_COLUMN + 1;
+
+    /** The cards of one lane of the ticket board, then how many more there was no room for. */
+    public static List<Line> laneCards(TicketBoardPlanner.Board board, TicketBoardPlanner.Lane lane) {
         List<Line> lines = new ArrayList<>();
         int total = board.total(lane);
-        lines.add(line(span(lane.label(), BRASS), span("  " + total, DIM)));
         List<TicketBoardPlanner.Card> cards = board.cards(lane);
-        for (TicketBoardPlanner.Card card : cards) lines.add(line(span(Looks.icon("TICKET") + " ", TEAL), span(clip(card.title().equals("—") ? card.ticketId() : card.title(), 20), WHITE)));
+        for (TicketBoardPlanner.Card card : cards) lines.add(line(span(Looks.icon("TICKET") + " ", TEAL), span(clip(card.title().equals("—") ? card.ticketId() : card.title(), 17), WHITE)));
         if (total > cards.size()) lines.add(line(span("+" + (total - cards.size()) + " more", DIM)));
         else if (cards.isEmpty()) lines.add(line(span("nothing here", DIM)));
-        while (lines.size() < TicketBoardPlanner.MAX_CARDS_PER_COLUMN + 2) lines.add(line(span(" ", DIM)));
+        while (lines.size() < LANE_LINES) lines.add(line(span(" ", DIM)));
+        return lines;
+    }
+
+    /** The big number over a lane: how many tickets are really in it. Blocked work is the only one that alarms. */
+    public static List<Line> laneCount(TicketBoardPlanner.Board board, TicketBoardPlanner.Lane lane) {
+        int total = board.total(lane);
+        boolean alarm = lane == TicketBoardPlanner.Lane.BLOCKED && total > 0;
+        return List.of(line(span((alarm ? Looks.icon("BLOCKED") + " " : "") + total, alarm ? ALERT : total == 0 ? DIM : WHITE)));
+    }
+
+    public static List<Line> laneLabel(TicketBoardPlanner.Lane lane) { return List.of(line(span(lane.label(), BRASS))); }
+
+    /** The sign on the review desk: how much finished work is waiting, and the key that opens it. */
+    public static List<Line> reviewDesk(TeamView.View view) {
+        long waiting = view.attention().stream().filter(member -> member.need() == TeamView.Need.REVIEW || member.need() == TeamView.Need.FAILED).count();
+        if (waiting == 0) return List.of(line(span("REVIEW DESK", BRASS)), line(span("nothing waiting", DIM)));
+        return List.of(line(span("REVIEW DESK", BRASS)), line(span(Looks.icon("REVIEW") + " " + waiting + " waiting", GREEN)), line(span("press N", DIM)));
+    }
+
+    /** The sign on the setup post: whether the runner that starts agents is there, in words. */
+    public static List<Line> setupPost(TeamView.Source source, long missingChecks, boolean runnerEverSeen) {
+        List<Line> lines = new ArrayList<>();
+        lines.add(line(span("RUNNER", BRASS)));
+        if (!runnerEverSeen) { lines.add(line(span(Looks.icon("OFFLINE") + " NOT CONNECTED", ALERT))); lines.add(line(span("/blockagents setup", DIM))); }
+        else if (source.kind() == TeamView.SourceKind.RUNNER_OFFLINE) { lines.add(line(span(Looks.icon("OFFLINE") + " OFFLINE", ALERT))); lines.add(line(span("/blockagents setup", DIM))); }
+        else if (missingChecks > 0) { lines.add(line(span(Looks.icon("BLOCKED") + " " + missingChecks + " THING" + (missingChecks == 1 ? "" : "S") + " MISSING", ALERT))); lines.add(line(span("/blockagents setup", DIM))); }
+        else lines.add(line(span(Looks.icon("COMPLETE") + " READY", GREEN)));
         return lines;
     }
 
