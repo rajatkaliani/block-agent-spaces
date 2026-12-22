@@ -15,10 +15,10 @@ import java.util.regex.Pattern;
 
 /** World-saved, bounded presentation state. Credentials and adapter configuration are intentionally excluded. */
 public final class RuntimeStateStore extends SavedData {
-    private static final int MAX_AGENTS = 32;
-    private static final int MAX_TASKS = 128;
-    private static final int MAX_NODES = 256;
-    private static final int MAX_EDGES = 512;
+    private static final int MAX_AGENTS = WorldState.MAX_AGENTS;
+    private static final int MAX_TASKS = WorldState.MAX_TASKS;
+    private static final int MAX_NODES = WorldState.MAX_NODES;
+    private static final int MAX_EDGES = WorldState.MAX_EDGES;
     private static final int MAX_ATTRIBUTES = 16;
     private static final Pattern CONTROL = Pattern.compile("\\p{Cntrl}");
     private static final Pattern SECRET = Pattern.compile("(?i)\\b(?:token|api[_-]?key|secret|password)\\s*[:=]\\s*[^\\s]+");
