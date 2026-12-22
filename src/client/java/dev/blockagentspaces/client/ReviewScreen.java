@@ -65,7 +65,8 @@ final class ReviewScreen extends Screen {
         }
         g.text(font, "REVIEW", x + 10, y + 8, Ui.BRASS, false);
         String who = run.agentName() + (run.taskTitle().isBlank() ? (run.taskId().isBlank() ? "" : "  " + run.taskId()) : "  " + run.taskTitle());
-        g.text(font, Ui.clip(font, who, w - 70), x + 56, y + 8, Ui.TEXT, false);
+        int whoX = x + 56 + Ui.badge(g, font, run.agentId(), x + 56, y + 8);
+        g.text(font, Ui.clip(font, who, x + w - 14 - whoX), whoX, y + 8, Ui.TEXT, false);
 
         // Two facts first: did it finish, and did the tests pass. Each has a shape and a word.
         boolean ok = run.status().equals("SUCCEEDED");

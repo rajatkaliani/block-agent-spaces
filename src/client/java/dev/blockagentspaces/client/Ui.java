@@ -106,6 +106,25 @@ final class Ui {
         return y;
     }
 
+    /**
+     * An agent's badge: its own colour behind its monogram. It is the same wherever the agent appears,
+     * never changes with state, and the letters say who it is without the colour. Returns its width.
+     */
+    static int badge(GuiGraphicsExtractor g, Font font, String name, int colour, int x, int y) {
+        String mark = dev.blockagentspaces.team.Identity.monogram(name);
+        int w = font.width(mark) + 4;
+        g.fill(x, y - 1, x + w, y + 9, 0xFF000000 | colour);
+        g.fill(x, y + 8, x + w, y + 9, EDGE);
+        g.text(font, mark, x + 2, y, 0xFF10131C, false);
+        return w;
+    }
+
+    /** The badge of the agent with this id, if the team is known; returns the width used, 0 when it is not. */
+    static int badge(GuiGraphicsExtractor g, Font font, String agentId, int x, int y) {
+        TeamPayloads.Member member = agentId == null || agentId.isEmpty() ? null : ClientTeam.member(agentId);
+        return member == null ? 0 : badge(g, font, member.name(), member.cloak(), x, y) + 3;
+    }
+
     /** A key cap followed by what it does, e.g. [G] Give work. Returns the x after it. */
     static int key(GuiGraphicsExtractor g, Font font, String key, String label, int x, int y) {
         int w = font.width(key) + 6;

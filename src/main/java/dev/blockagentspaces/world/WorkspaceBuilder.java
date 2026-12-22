@@ -4,6 +4,7 @@ import dev.blockagentspaces.model.Agent;
 import dev.blockagentspaces.model.GraphNode;
 import dev.blockagentspaces.model.RunnerStatus;
 import dev.blockagentspaces.service.WorldState;
+import dev.blockagentspaces.team.Identity;
 import dev.blockagentspaces.team.Looks;
 import dev.blockagentspaces.team.TeamView;
 import dev.blockagentspaces.world.ObservatoryEntities.Part;
@@ -133,10 +134,10 @@ public final class WorkspaceBuilder {
         WorkspaceInstallationStore.get(level).saveInstallation(level, owner, origin, result.recorded(), selectedAgentId(focusedAgentId, state));
 
         List<Part> parts = new ArrayList<>();
-        lead.ifPresent(member -> addAgent(parts, origin, ObservatoryPlan.LEAD, member, true));
+        lead.ifPresent(member -> addAgent(parts, origin, ObservatoryPlan.LEAD, member, true, Identity.colour(state.identity(member.id()))));
         for (TeamView.Member member : workers) {
             Integer station = roster.get(member.id());
-            if (station != null) addAgent(parts, origin, ObservatoryPlan.stations().get(station), member, false);
+            if (station != null) addAgent(parts, origin, ObservatoryPlan.stations().get(station), member, false, Identity.colour(state.identity(member.id())));
         }
         addBoard(parts, origin, state);
         addSigns(parts, origin, view, state, workers.size() - roster.size());
@@ -150,7 +151,8 @@ public final class WorkspaceBuilder {
         return ObservatoryPlan.lampFor(member.state().name(), member.known() == TeamView.Known.LIVE);
     }
 
-    private static void addAgent(List<Part> parts, BlockPos origin, ObservatoryPlan.Station station, TeamView.Member member, boolean lead) {
+    /** {@code identity} is the agent's own colour: on its cloak and beside its name, the same as on the strip and every list. */
+    private static void addAgent(List<Part> parts, BlockPos origin, ObservatoryPlan.Station station, TeamView.Member member, boolean lead, int identity) {
         ObservatoryPlan.Cell stand = station.stand();
         double x = origin.getX() + stand.x() + 0.5, y = origin.getY() + stand.y(), z = origin.getZ() + stand.z() + 0.5;
         boolean live = member.known() == TeamView.Known.LIVE;
@@ -158,13 +160,13 @@ public final class WorkspaceBuilder {
         String kind = Looks.FIGURES[Looks.figure(member.id(), lead)];
         String model = "keeper/" + kind + "_" + Looks.pose(member.state().name(), live, false);
         String second = "keeper/" + kind + "_" + Looks.pose(member.state().name(), live, true);
-        parts.add(Part.figure(member.id(), station.index(), x, y, z, station.yawDegrees(), scale, model, second.equals(model) ? "" : second, Looks.cloak(member.id()), live));
+        parts.add(Part.figure(member.id(), station.index(), x, y, z, station.yawDegrees(), scale, model, second.equals(model) ? "" : second, identity, live));
         parts.add(Part.hit(member.id(), x, y, z, 1.3f, 1.75f * scale));
         // The sign sits above the head and turns to face whoever is looking, so it reads from anywhere on the deck.
         double top = y + 1.75 * scale + 0.25;
         List<Wording.Line> caption = Wording.caption(member);
         if (!caption.isEmpty()) parts.add(Part.text("caption:" + member.id(), x, top, z, 0f, 1.2f, caption, SIGN_BACKGROUND, true));
-        parts.add(Part.text("plaque:" + member.id(), x, top + 0.3 * caption.size() + 0.1, z, 0f, 2.4f, Wording.plaque(member), SIGN_BACKGROUND, true));
+        parts.add(Part.text("plaque:" + member.id(), x, top + 0.3 * caption.size() + 0.1, z, 0f, 2.4f, Wording.plaque(member, identity), SIGN_BACKGROUND, true));
     }
 
     private static void addBoard(List<Part> parts, BlockPos origin, WorldState state) {

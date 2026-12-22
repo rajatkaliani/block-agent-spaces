@@ -36,18 +36,21 @@ public final class Wording {
      * The large sign above an agent, readable from across the deck: a shape and the name, then one
      * or two words for the state. An uncertain state is never shown bare: it reads WAS WORKING.
      */
-    public static List<Line> plaque(TeamView.Member member) {
+    public static List<Line> plaque(TeamView.Member member, int identityColour) {
         boolean live = member.known() == TeamView.Known.LIVE;
         int colour = live ? stateColour(member.state().name()) : STONE;
         String icon = member.needsYou() ? needIcon(member.need()) : live ? Looks.icon(member.state().name()) : Looks.icon("UNKNOWN");
-        Line name = line(span(icon + " ", member.needsYou() ? ALERT : colour), span(clip(member.name(), 12), WHITE));
+        // First line is who: the agent's own colour and name, which never change. Second line is what: shape and words.
+        Line name = line(span("\u25A0 ", identityColour), span(clip(member.name(), 12), WHITE));
+        String shape = icon + " ";
+        int shapeColour = member.needsYou() ? (member.need() == TeamView.Need.REVIEW ? GREEN : ALERT) : colour;
         Line state = switch (member.known()) {
             // What is needed from the player outranks what the agent last said it was doing, as on the strip.
             case LIVE -> member.needsYou()
-                ? line(span(needWords(member.need()), member.need() == TeamView.Need.REVIEW ? GREEN : ALERT), span(" " + Freshness.age(member.ageSeconds()), DIM))
-                : line(span(member.state().name(), colour), span(" " + Freshness.age(member.ageSeconds()), DIM));
-            case LAST_KNOWN -> line(span("WAS " + member.state().name(), STONE));
-            case EXAMPLE -> line(span("EXAMPLE", STONE));
+                ? line(span(shape + needWords(member.need()), shapeColour), span(" " + Freshness.age(member.ageSeconds()), DIM))
+                : line(span(shape + member.state().name(), colour), span(" " + Freshness.age(member.ageSeconds()), DIM));
+            case LAST_KNOWN -> line(span(shape + "WAS " + member.state().name(), STONE));
+            case EXAMPLE -> line(span(shape + "EXAMPLE", STONE));
         };
         return List.of(name, state);
     }

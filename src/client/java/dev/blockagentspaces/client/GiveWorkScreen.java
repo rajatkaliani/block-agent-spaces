@@ -110,8 +110,9 @@ final class GiveWorkScreen extends Screen {
             boolean chosen = i == selected;
             if (chosen) { g.fill(x + 6, ry - 2, x + w - 6, ry + ROW - 2, Ui.PANEL_LIGHT); g.fill(x + 6, ry - 2, x + 8, ry + ROW - 2, Ui.BRASS); }
             g.text(font, target.icon(), x + 13, ry, target.colour(), false);
-            g.text(font, target.label(), x + 25, ry, chosen ? Ui.TEXT : Ui.DIM, false);
-            int noteX = x + 31 + font.width(target.label());
+            int labelX = x + 25 + Ui.badge(g, font, target.agentId(), x + 25, ry);
+            g.text(font, target.label(), labelX, ry, chosen ? Ui.TEXT : Ui.DIM, false);
+            int noteX = labelX + 6 + font.width(target.label());
             g.text(font, Ui.clip(font, target.note(), x + w - 10 - noteX), noteX, ry, target.ready() ? Ui.FAINT : Ui.ALERT, false);
         }
         if (targets.size() > rows) g.text(font, (scroll + 1) + "-" + Math.min(targets.size(), scroll + rows) + " of " + targets.size(), x + w - 60, y + 49, Ui.FAINT, false);

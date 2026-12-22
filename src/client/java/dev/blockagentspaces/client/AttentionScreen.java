@@ -81,7 +81,7 @@ final class AttentionScreen extends Screen {
             for (int i = 0; i < all.size(); i++) { total++; if (all.get(i).id().equals(agentId)) position = i + 1; }
             g.text(font, Ui.icon(m), x + 10, y + 9, Ui.colour(m), false);
             String title = m.name() + (question() ? " asks" : m.need().equals("BLOCKED") ? " is blocked" : " is carrying on");
-            g.text(font, title, x + 22, y + 9, Ui.TEXT, false);
+            g.text(font, title, x + 22 + Ui.badge(g, font, m.id(), x + 22, y + 9), y + 9, Ui.TEXT, false);
             String place = total > 1 ? position + " of " + total + " waiting" : "";
             g.text(font, place, x + w - 10 - font.width(place), y + 9, Ui.FAINT, false);
             String context = (m.taskTitle().isBlank() ? m.taskId() : m.taskTitle());

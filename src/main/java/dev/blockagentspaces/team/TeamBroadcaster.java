@@ -78,7 +78,7 @@ public final class TeamBroadcaster {
             HumanRequest request = open.get(member.needId());
             members.add(new TeamPayloads.Member(member.id(), member.name(), member.state().name(), member.known().name(), (int) Math.min(Integer.MAX_VALUE, member.ageSeconds()),
                 member.taskId(), member.taskTitle(), member.need().name(), member.needText(), member.needId(), request == null ? List.of() : request.options(),
-                member.provider(), member.role(), member.detail(), Looks.figure(member.id(), member.role().equals("lead")), Looks.cloak(member.id())));
+                member.provider(), member.role(), member.detail(), Looks.figure(member.id(), member.role().equals("lead")), Identity.colour(state.identity(member.id()))));
         }
         List<TeamPayloads.Notice> notices = desk.notices(now).stream().map(notice -> new TeamPayloads.Notice(notice.id(), notice.kind(), notice.text())).toList();
         List<TeamPayloads.Check> checks = state.runner().map(runner -> runner.checks().entrySet().stream().map(entry -> new TeamPayloads.Check(entry.getKey(), entry.getValue())).toList()).orElse(List.of());

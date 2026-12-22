@@ -89,11 +89,12 @@ final class TeamHud {
     private static void tile(GuiGraphicsExtractor g, Font font, TeamPayloads.Member member, int x, int y, int extra) {
         int colour = Ui.colour(member);
         g.fill(x, y, x + TILE_W, y + TILE_H, member.needsYou() ? 0xF03A1D14 : Ui.PANEL);
-        g.fill(x, y, x + 2, y + TILE_H, colour);
         if (member.needsYou()) Ui.frame(g, x, y, TILE_W, TILE_H, colour);
-        g.text(font, Ui.icon(member), x + 5, y + 3, colour, false);
-        g.text(font, Ui.clip(font, member.name(), TILE_W - 18), x + 15, y + 3, member.live() || member.needsYou() ? Ui.TEXT : Ui.DIM, false);
-        g.text(font, Ui.clip(font, Ui.stateLine(member, extra), TILE_W - 8), x + 5, y + 13, member.needsYou() ? colour : Ui.DIM, false);
+        // Top line is who (the agent's own badge and name), bottom line is what (shape and words).
+        int badge = Ui.badge(g, font, member.name(), member.cloak(), x + 3, y + 3);
+        g.text(font, Ui.clip(font, member.name(), TILE_W - badge - 9), x + 6 + badge, y + 3, member.live() || member.needsYou() ? Ui.TEXT : Ui.DIM, false);
+        g.text(font, Ui.icon(member), x + 4, y + 13, colour, false);
+        g.text(font, Ui.clip(font, Ui.stateLine(member, extra), TILE_W - 18), x + 14, y + 13, member.needsYou() ? colour : Ui.DIM, false);
     }
 
     private static void more(GuiGraphicsExtractor g, Font font, List<TeamPayloads.Member> rest, int x, int y) {

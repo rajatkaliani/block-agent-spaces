@@ -13,15 +13,16 @@ import static org.junit.jupiter.api.Assertions.*;
 class WordingTest {
     @Test void aLivePlaqueSaysTheStateAndItsAge() {
         TeamView.Member member = member(TeamView.Known.LIVE, AgentState.WORKING, TeamView.Need.NONE, 125);
-        assertTrue(Wording.plaque(member).get(0).plain().endsWith("Ada"));
-        assertEquals("WORKING 2m", Wording.plaque(member).get(1).plain());
+        assertTrue(Wording.plaque(member, 0x4C78C8).get(0).plain().endsWith("Ada"));
+        assertTrue(Wording.plaque(member, 0x4C78C8).get(1).plain().endsWith(" WORKING 2m"), "the second line is the state: shape, word, age");
+        assertEquals(0x4C78C8, Wording.plaque(member, 0x4C78C8).get(0).spans().getFirst().colour(), "the first line carries the agent's own colour");
         assertEquals("Fix the login test", Wording.caption(member).getFirst().plain());
     }
 
     @Test void aPlaqueNeverShowsABareStateWhenItIsOnlyTheLastOneKnown() {
         TeamView.Member member = member(TeamView.Known.LAST_KNOWN, AgentState.WORKING, TeamView.Need.NONE, 600);
-        assertEquals("WAS WORKING", Wording.plaque(member).get(1).plain());
-        assertEquals(Wording.STONE, Wording.plaque(member).get(1).spans().getFirst().colour(), "and it loses the working colour");
+        assertTrue(Wording.plaque(member, 0x4C78C8).get(1).plain().endsWith(" WAS WORKING"));
+        assertEquals(Wording.STONE, Wording.plaque(member, 0x4C78C8).get(1).spans().getFirst().colour(), "and it loses the working colour");
         assertEquals("last known 10m ago", Wording.caption(member).getFirst().plain());
     }
 
@@ -31,7 +32,7 @@ class WordingTest {
 
     @Test void exampleAgentsSayTheyAreNotReal() {
         TeamView.Member member = member(TeamView.Known.EXAMPLE, AgentState.WORKING, TeamView.Need.NONE, 5);
-        assertEquals("EXAMPLE", Wording.plaque(member).get(1).plain());
+        assertTrue(Wording.plaque(member, 0x4C78C8).get(1).plain().endsWith(" EXAMPLE"));
         assertEquals("not a real agent", Wording.caption(member).getFirst().plain());
     }
 

@@ -348,7 +348,8 @@ final class GraphScreen extends Screen {
                     String icon = Looks.icon(worker != null && worker.live() ? worker.state() : "UNKNOWN");
                     g.text(font, icon, x + 10, y, row.colour(), false);
                     int noteW = font.width(row.note());
-                    g.text(font, Ui.clip(font, row.text(), w - 34 - noteW), x + 22, y, Ui.TEXT, false);
+                    int textX = x + 22 + Ui.badge(g, font, row.agentId(), x + 22, y);
+                    g.text(font, Ui.clip(font, row.text(), x + w - 12 - noteW - textX), textX, y, Ui.TEXT, false);
                     g.text(font, row.note(), x + w - 6 - noteW, y, row.colour(), false);
                 }
             }
