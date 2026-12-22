@@ -38,8 +38,8 @@ import java.util.UUID;
  */
 public final class WorkspaceBuilder {
     private static final String OLD_GRAPH_NODE_TAG = "block_agent_spaces:graph_node:", OLD_GRAPH_EDGE_TAG = "block_agent_spaces:graph_edge:";
-    private static final int MAX_STAIR = 24;
-    private static final float FIGURE_SCALE = 1.7f, LEAD_SCALE = 2.0f;
+    private static final int MAX_STAIR = 48;
+    private static final float FIGURE_SCALE = 1.9f, LEAD_SCALE = 2.1f;
     private static final int SIGN_BACKGROUND = 0xB0101624, CLEAR = 0;
 
     private final ObservatoryEntities entities = new ObservatoryEntities();
@@ -77,7 +77,8 @@ public final class WorkspaceBuilder {
         BlockPos arrival = at(origin, ObservatoryPlan.ARRIVAL);
         // Yaw 180 looks north, across the deck at the team and the ticket board.
         player.teleportTo(level, arrival.getX() + 0.5, arrival.getY(), arrival.getZ() + 0.5, Set.of(), 180f, 0f, false);
-        String message = (replacedOldRoom ? "The old workshop was taken down (anything you had changed in it was left) and the observatory built in its place." : "Observatory built.")
+        String where = plan.site().moved() ? " It is " + plan.site().movedWords() + " of where you stood, where the ground is gentler." : "";
+        String message = (replacedOldRoom ? "The old workshop was taken down (anything you had changed in it was left) and the observatory built in its place." : "Observatory built.") + where
             + " You are at the entrance, facing your team. Press G to give an agent work.";
         return new BuildResult(true, false, message + protectedNote(outcome.playerCells()), outcome.shown(), outcome.playerCells());
     }
@@ -162,8 +163,8 @@ public final class WorkspaceBuilder {
         // The sign sits above the head and turns to face whoever is looking, so it reads from anywhere on the deck.
         double top = y + 1.75 * scale + 0.25;
         List<Wording.Line> caption = Wording.caption(member);
-        if (!caption.isEmpty()) parts.add(Part.text("caption:" + member.id(), x, top, z, 0f, 1.1f, caption, SIGN_BACKGROUND, true));
-        parts.add(Part.text("plaque:" + member.id(), x, top + 0.3 * caption.size() + 0.1, z, 0f, 2.0f, Wording.plaque(member), SIGN_BACKGROUND, true));
+        if (!caption.isEmpty()) parts.add(Part.text("caption:" + member.id(), x, top, z, 0f, 1.2f, caption, SIGN_BACKGROUND, true));
+        parts.add(Part.text("plaque:" + member.id(), x, top + 0.3 * caption.size() + 0.1, z, 0f, 2.4f, Wording.plaque(member), SIGN_BACKGROUND, true));
     }
 
     private static void addBoard(List<Part> parts, BlockPos origin, WorldState state) {
@@ -174,17 +175,18 @@ public final class WorkspaceBuilder {
         double z = origin.getZ() + ObservatoryPlan.BOARD_Z + 1.03, y = origin.getY() + ObservatoryPlan.BOARD_MIN_Y;
         for (int i = 0; i < lanes.length; i++) {
             double x = origin.getX() + ObservatoryPlan.BOARD_MIN_X + lane * (i + 0.5);
-            parts.add(Part.text("lane-label:" + i, x, y + 3.45, z, 0f, 1.25f, Wording.laneLabel(lanes[i]), CLEAR, false));
-            parts.add(Part.text("lane-count:" + i, x, y + 2.6, z, 0f, 2.6f, Wording.laneCount(board, lanes[i]), CLEAR, false));
-            parts.add(Part.text("lane-cards:" + i, x, y + 0.35, z, 0f, 1.0f, Wording.laneCards(board, lanes[i]), CLEAR, false));
+            parts.add(Part.text("lane-label:" + i, x, y + 4.3, z, 0f, 1.7f, Wording.laneLabel(lanes[i]), CLEAR, false));
+            parts.add(Part.text("lane-count:" + i, x, y + 3.2, z, 0f, 3.6f, Wording.laneCount(board, lanes[i]), CLEAR, false));
+            parts.add(Part.text("lane-cards:" + i, x, y + 0.5, z, 0f, 1.4f, Wording.laneCards(board, lanes[i]), CLEAR, false));
         }
     }
 
     private static void addSigns(List<Part> parts, BlockPos origin, TeamView.View view, WorldState state, int withoutStation) {
-        double centerX = origin.getX() + ObservatoryPlan.CENTER_X + 0.5, centerZ = origin.getZ() + ObservatoryPlan.CENTER_Z + 0.5;
+        double centerX = origin.getX() + ObservatoryPlan.CENTER_X + 0.5;
         List<Wording.Line> banner = new ArrayList<>(Wording.banner(view.source()));
-        if (withoutStation > 0) banner.add(Wording.line(Wording.span("+" + withoutStation + " more agent" + (withoutStation == 1 ? "" : "s") + " on the strip (press H)", Wording.DIM)));
-        if (!banner.isEmpty()) parts.add(Part.text("banner", centerX, origin.getY() + 7.5, centerZ + 3, 0f, 2.4f, banner, SIGN_BACKGROUND, true));
+        if (withoutStation > 0) banner.add(Wording.line(Wording.span("+" + withoutStation + " more agent" + (withoutStation == 1 ? " is" : "s are") + " on the status strip", Wording.DIM)));
+        // The banner crowns the board, where it is in view from the entrance and hides nobody.
+        if (!banner.isEmpty()) parts.add(Part.text("banner", centerX, origin.getY() + ObservatoryPlan.BOARD_MAX_Y + 2.4, origin.getZ() + ObservatoryPlan.BOARD_Z + 0.5, 0f, 2.6f, banner, SIGN_BACKGROUND, false));
 
         ObservatoryPlan.Cell desk = ObservatoryPlan.REVIEW_DESK, post = ObservatoryPlan.SETUP_POST;
         parts.add(Part.text("review-desk", origin.getX() + desk.x() + 0.5, origin.getY() + desk.y() + 1.3, origin.getZ() + desk.z() + 0.5, 0f, 1.3f, Wording.reviewDesk(view), SIGN_BACKGROUND, true));

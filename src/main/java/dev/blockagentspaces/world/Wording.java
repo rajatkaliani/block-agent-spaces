@@ -78,7 +78,7 @@ public final class Wording {
         List<Line> lines = new ArrayList<>();
         int total = board.total(lane);
         List<TicketBoardPlanner.Card> cards = board.cards(lane);
-        for (TicketBoardPlanner.Card card : cards) lines.add(line(span(Looks.icon("TICKET") + " ", TEAL), span(clip(card.title().equals("—") ? card.ticketId() : card.title(), 17), WHITE)));
+        for (TicketBoardPlanner.Card card : cards) lines.add(line(span(Looks.icon("TICKET") + " ", TEAL), span(clip(card.title().equals("—") ? card.ticketId() : card.title(), 15), WHITE)));
         if (total > cards.size()) lines.add(line(span("+" + (total - cards.size()) + " more", DIM)));
         else if (cards.isEmpty()) lines.add(line(span("nothing here", DIM)));
         while (lines.size() < LANE_LINES) lines.add(line(span(" ", DIM)));

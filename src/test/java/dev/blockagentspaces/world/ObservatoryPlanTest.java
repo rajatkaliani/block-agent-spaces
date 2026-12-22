@@ -29,19 +29,33 @@ class ObservatoryPlanTest {
         assertEquals(ObservatoryPlan.MAX_STATIONS, stations.size());
         for (ObservatoryPlan.Station station : stations) {
             assertTrue(ObservatoryPlan.onDeck(station.marker().x(), station.marker().z()), station.toString());
-            assertTrue(ObservatoryPlan.onDeck(station.lampPost().x(), station.lampPost().z()), station.toString());
-            assertTrue(station.marker().z() > ObservatoryPlan.BOARD_Z + 2, "a figure must not hide the board: " + station);
+            boolean besideTheBoard = station.marker().x() > ObservatoryPlan.BOARD_MAX_X || station.marker().x() < ObservatoryPlan.BOARD_MIN_X;
+            assertTrue(besideTheBoard || station.marker().z() > ObservatoryPlan.CENTER_Z, "a figure must not stand in front of the board: " + station);
             assertTrue(station.marker().z() < ObservatoryPlan.ENTRANCE_Z - 6, "the way in stays clear: " + station);
+            assertTrue(Math.hypot(station.marker().x() - ObservatoryPlan.REVIEW_DESK.x(), station.marker().z() - ObservatoryPlan.REVIEW_DESK.z()) >= 3, "clear of the review desk: " + station);
+            assertTrue(Math.hypot(station.marker().x() - ObservatoryPlan.SETUP_POST.x(), station.marker().z() - ObservatoryPlan.SETUP_POST.z()) >= 3, "clear of the setup post: " + station);
             for (ObservatoryPlan.Station other : stations) if (other != station)
                 assertTrue(Math.hypot(station.marker().x() - other.marker().x(), station.marker().z() - other.marker().z()) >= 3, station + " crowds " + other);
         }
     }
 
-    @Test void aSmallTeamStandsTogetherEitherSideOfTheMiddle() {
+    @Test void aSmallTeamStandsEitherSideOfTheBoardInViewFromTheEntrance() {
         List<ObservatoryPlan.Station> stations = ObservatoryPlan.stations();
         assertTrue(stations.get(0).marker().x() > ObservatoryPlan.CENTER_X);
         assertTrue(stations.get(1).marker().x() < ObservatoryPlan.CENTER_X);
         assertEquals(stations.get(0).marker().z(), stations.get(1).marker().z());
+        assertTrue(stations.get(0).marker().z() < ObservatoryPlan.CENTER_Z, "the first two are at the far end, ahead of someone arriving");
+        assertTrue(stations.get(11).marker().z() > stations.get(0).marker().z(), "later ones come towards the entrance");
+    }
+
+    @Test void everyAgentStandsOnItsOwnLamp() {
+        Map<ObservatoryPlan.Cell, String> blocks = ObservatoryPlan.blocks(lamps(12), ObservatoryBlockNames.LAMP_WORKING);
+        for (ObservatoryPlan.Station station : ObservatoryPlan.stations()) {
+            assertEquals(ObservatoryBlockNames.LAMP_IDLE, blocks.get(station.lamp()));
+            assertEquals(station.lamp().up(1), station.stand());
+            assertNull(blocks.get(station.stand()), "nothing where the figure stands");
+        }
+        assertEquals(ObservatoryBlockNames.LAMP_WORKING, blocks.get(ObservatoryPlan.LEAD.lamp()));
     }
 
     @Test void figuresFaceTheCentre() {

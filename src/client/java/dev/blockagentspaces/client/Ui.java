@@ -52,7 +52,8 @@ final class Ui {
         return switch (member.known()) {
             case "LIVE" -> member.state().toLowerCase() + " " + age;
             case "EXAMPLE" -> "example";
-            default -> "was " + member.state().toLowerCase() + " " + age;
+            // How old the news is stands on the strip's first line; here the words must fit the tile.
+            default -> "was " + member.state().toLowerCase();
         };
     }
 

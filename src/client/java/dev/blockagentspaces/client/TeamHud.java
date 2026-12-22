@@ -17,7 +17,7 @@ import java.util.List;
 final class TeamHud {
     private TeamHud() { }
 
-    private static final int TILE_W = 78, TILE_H = 23, GAP = 2, MARGIN = 4, MAX_ROWS = 2;
+    private static final int TILE_W = 86, TILE_H = 23, GAP = 2, MARGIN = 4, MAX_ROWS = 2;
     static boolean collapsed;
 
     static void extract(GuiGraphicsExtractor g, DeltaTracker delta) {

@@ -44,9 +44,9 @@ public final class JobWalkthroughTest implements FabricClientGameTest {
             context.waitTicks(80);
             ground(context, world, "2-team-from-entrance", 0, 1, 12, 180, -4);
             air(context, world, "2-overview", 0, 15, 21, 180, 38);
-            ground(context, world, "2-stations-close", 2, 1, -2, 212, -12);
-            ground(context, world, "2-lead-and-west", -2, 1, 3, 160, -10);
-            ground(context, world, "2-ticket-board", 0, 1, -5, 180, -14);
+            ground(context, world, "2-east-wing", 6, 1, 0, 250, -14);
+            ground(context, world, "2-lead-and-west", 3, 1, 7, 150, -12);
+            ground(context, world, "2-ticket-board", 0, 1, -3, 180, -16);
 
             ground(context, world, "3-give-work", 0, 1, 12, 180, -4, () -> context.runOnClient(client -> BlockAgentSpacesClient.openGiveWork()));
             ground(context, world, "4-needs-me", 0, 1, 12, 180, -4, () -> context.runOnClient(client -> BlockAgentSpacesClient.openNext()));
@@ -56,13 +56,13 @@ public final class JobWalkthroughTest implements FabricClientGameTest {
             // Nothing is heard from the runner for longer than its allowed silence.
             context.waitTicks(520);
             ground(context, world, "6-runner-offline", 0, 1, 12, 180, -4);
-            ground(context, world, "6-runner-offline-close", 2, 1, -2, 212, -12);
+            ground(context, world, "6-runner-offline-close", 6, 1, 0, 250, -14);
 
             messyProject();
             context.waitTicks(100);
             ground(context, world, "7-messy-from-entrance", 0, 1, 12, 180, -4);
             air(context, world, "7-messy-overview", 0, 15, 21, 180, 38);
-            ground(context, world, "7-messy-board", 0, 1, -5, 180, -14);
+            ground(context, world, "7-messy-board", 0, 1, -3, 180, -16);
             ground(context, world, "7-messy-graph", 0, 1, 12, 180, -4, () -> context.runOnClient(client -> ClientPlayNetworking.send(new GraphPayloads.Request(""))));
             ground(context, world, "7-messy-graph-focused", 0, 1, 12, 180, -4, () -> context.runOnClient(client -> ClientPlayNetworking.send(new GraphPayloads.Request("node-7"))));
 
