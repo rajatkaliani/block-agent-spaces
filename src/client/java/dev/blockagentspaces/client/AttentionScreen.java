@@ -1,0 +1,135 @@
+package dev.blockagentspaces.client;
+
+import dev.blockagentspaces.network.ConversationPayloads;
+import dev.blockagentspaces.network.TeamPayloads;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.network.chat.Component;
+
+import java.util.List;
+import java.util.UUID;
+
+/** Answers the agent that has been waiting longest: its question, its choices, one key each. */
+final class AttentionScreen extends Screen {
+    private static final int TAB_KEY = 258;
+    private final String agentId;
+    private final String needId;
+    private EditBox reply;
+    private String sent = "";
+    private int sentTicks;
+
+    AttentionScreen(TeamPayloads.Member member) {
+        super(Component.literal(member.name() + " needs you"));
+        this.agentId = member.id();
+        this.needId = member.needId();
+    }
+
+    private TeamPayloads.Member member() { return ClientTeam.member(agentId); }
+    private boolean question() { TeamPayloads.Member m = member(); return m != null && m.need().equals("ANSWER") && m.needId().equals(needId); }
+    private int panelW() { return Math.min(400, width - 16); }
+    private int panelX() { return (width - panelW()) / 2; }
+    private int panelY() { return Math.max(6, height / 2 - 105); }
+    private int promptLines() { return Math.max(2, Math.min(9, (height - panelY() - 120) / 10)); }
+
+    @Override protected void init() {
+        TeamPayloads.Member m = member();
+        String typed = reply == null ? "" : reply.getValue();
+        int x = panelX(), w = panelW();
+        int y = panelY() + 34 + promptLines() * 10 + 6;
+        List<String> options = m == null ? List.of() : m.options();
+        if (question() && !options.isEmpty()) {
+            int bw = Math.max(60, (w - 20 - (options.size() - 1) * 4) / options.size());
+            for (int i = 0; i < options.size(); i++) {
+                String option = options.get(i);
+                addRenderableWidget(Button.builder(Component.literal((i + 1) + "  " + Ui.clip(font, option, bw - 22)), button -> answer(option))
+                    .bounds(x + 10 + i * (bw + 4), y, bw, 20).build());
+            }
+            y += 26;
+        }
+        reply = new EditBox(font, x + 10, y, w - 20, 18, Component.literal("Reply"));
+        reply.setMaxLength(400);
+        reply.setHint(Component.literal(question() ? (options.isEmpty() ? "Type your answer" : "…or type a different answer") : "Tell " + (m == null ? "the agent" : m.name()) + " what to do"));
+        reply.setValue(typed);
+        addRenderableWidget(reply);
+        if (!question() || options.isEmpty()) setInitialFocus(reply);
+    }
+
+    @Override public void tick() {
+        super.tick();
+        if (!sent.isEmpty() && ++sentTicks > 12) next();
+    }
+
+    @Override public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float delta) { g.fill(0, 0, width, height, 0x90080B12); }
+
+    @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
+        TeamPayloads.Member m = member();
+        int x = panelX(), y = panelY(), w = panelW();
+        int h = 34 + promptLines() * 10 + 6 + (question() && m != null && !m.options().isEmpty() ? 26 : 0) + 24 + 26;
+        Ui.panel(g, x, y, w, h);
+        if (m == null) {
+            g.text(font, "That agent is no longer on the team.", x + 10, y + 10, Ui.DIM, false);
+        } else {
+            int position = 1, total = 0;
+            List<TeamPayloads.Member> all = ClientTeam.attention();
+            for (int i = 0; i < all.size(); i++) { total++; if (all.get(i).id().equals(agentId)) position = i + 1; }
+            g.text(font, Ui.icon(m), x + 10, y + 9, Ui.colour(m), false);
+            String title = m.name() + (question() ? " asks" : m.need().equals("BLOCKED") ? " is blocked" : " is carrying on");
+            g.text(font, title, x + 22, y + 9, Ui.TEXT, false);
+            String place = total > 1 ? position + " of " + total + " waiting" : "";
+            g.text(font, place, x + w - 10 - font.width(place), y + 9, Ui.FAINT, false);
+            String context = (m.taskTitle().isBlank() ? m.taskId() : m.taskTitle());
+            g.text(font, Ui.clip(font, (context.isBlank() ? "" : "on: " + context + "   ") + (m.live() ? "" : "last heard " + dev.blockagentspaces.team.Freshness.ago(m.ageSeconds() + (long) ClientTeam.staleSeconds())), w - 20), x + 10, y + 21, Ui.FAINT, false);
+            String body = !sent.isEmpty() ? sent : m.needsYou() ? m.needText() : "Nothing is waiting on you here any more.";
+            Ui.wrapped(g, font, body.isBlank() ? "(the agent gave no details)" : body, x + 10, y + 34, w - 20, sent.isEmpty() ? Ui.TEXT : Ui.GREEN, promptLines());
+        }
+        int hy = y + h - 16;
+        int hx = Ui.key(g, font, "Enter", "Send", x + 10, hy);
+        if (question() && m != null && !m.options().isEmpty()) hx = Ui.key(g, font, "1-" + m.options().size(), "Pick", hx, hy);
+        hx = Ui.key(g, font, "Tab", "Next", hx, hy);
+        Ui.key(g, font, "Esc", "Later", hx, hy);
+        super.extractRenderState(g, mx, my, delta);
+    }
+
+    @Override public boolean keyPressed(KeyEvent event) {
+        TeamPayloads.Member m = member();
+        if (event.key() == TAB_KEY) { next(); return true; }
+        if (event.isConfirmation() && reply != null && !reply.getValue().isBlank()) { send(reply.getValue().trim()); return true; }
+        if (question() && m != null && reply != null && reply.getValue().isEmpty()) {
+            int index = event.key() - 49;
+            if (index >= 0 && index < m.options().size()) { answer(m.options().get(index)); return true; }
+        }
+        return super.keyPressed(event);
+    }
+
+    private void send(String text) {
+        if (question()) answer(text);
+        else {
+            ClientPlayNetworking.send(new ConversationPayloads.Send(agentId, text.length() > 400 ? text.substring(0, 400) : text, UUID.randomUUID().toString()));
+            sent = "Sent to the agent: " + text;
+            reply.setValue("");
+        }
+    }
+
+    private void answer(String text) {
+        ClientPlayNetworking.send(new TeamPayloads.Answer(needId, text));
+        sent = "You answered: " + text;
+        if (reply != null) reply.setValue("");
+    }
+
+    /** Moves to whoever else is waiting, or back to the game when nobody is. */
+    private void next() {
+        List<TeamPayloads.Member> all = ClientTeam.attention();
+        for (TeamPayloads.Member candidate : all) {
+            if (candidate.id().equals(agentId)) continue;
+            BlockAgentSpacesClient.openFor(candidate);
+            return;
+        }
+        onClose();
+    }
+
+    @Override public boolean isPauseScreen() { return false; }
+}

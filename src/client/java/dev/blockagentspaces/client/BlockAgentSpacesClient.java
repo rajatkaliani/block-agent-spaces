@@ -1,12 +1,42 @@
 package dev.blockagentspaces.client;
 
+import dev.blockagentspaces.BlockAgentSpacesMod;
 import dev.blockagentspaces.network.ConversationPayloads;
 import dev.blockagentspaces.network.GraphPayloads;
+import dev.blockagentspaces.network.TeamPayloads;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.resources.Identifier;
+
+import java.util.List;
 
 public final class BlockAgentSpacesClient implements ClientModInitializer {
+    static KeyMapping giveWork, needsMe, graph, strip;
+
     @Override public void onInitializeClient() {
+        KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath(BlockAgentSpacesMod.MOD_ID, "main"));
+        giveWork = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.block_agent_spaces.give_work", 71, category));
+        needsMe = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.block_agent_spaces.needs_me", 78, category));
+        graph = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.block_agent_spaces.graph", 75, category));
+        strip = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.block_agent_spaces.team", 72, category));
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(BlockAgentSpacesMod.MOD_ID, "team"), TeamHud::extract);
+
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            while (giveWork.consumeClick()) client.setScreenAndShow(new GiveWorkScreen(""));
+            while (needsMe.consumeClick()) openNext();
+            while (graph.consumeClick()) ClientPlayNetworking.send(new GraphPayloads.Request(""));
+            while (strip.consumeClick()) TeamHud.collapsed = !TeamHud.collapsed;
+        });
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ClientTeam.clear());
+
+        ClientPlayNetworking.registerGlobalReceiver(TeamPayloads.Status.TYPE, (payload, context) -> ClientTeam.receive(payload));
+        ClientPlayNetworking.registerGlobalReceiver(TeamPayloads.RunDetail.TYPE, (payload, context) -> context.client().setScreenAndShow(new ReviewScreen(payload)));
         ClientPlayNetworking.registerGlobalReceiver(ConversationPayloads.Open.TYPE, (payload, context) -> {
             ConversationScreen screen = ConversationScreen.active();
             if (screen != null && screen.displays(payload.agentId())) screen.update(payload);
@@ -25,5 +55,20 @@ public final class BlockAgentSpacesClient implements ClientModInitializer {
             GraphScreen screen = GraphScreen.active();
             if (screen != null) screen.update(payload.snapshot());
         });
+    }
+
+    /** Goes to whoever has been waiting on the player: questions first, then blocked, failed, and reviews. */
+    static void openNext() {
+        List<TeamPayloads.Member> waiting = ClientTeam.attention();
+        if (waiting.isEmpty()) {
+            if (Minecraft.getInstance().player != null) Minecraft.getInstance().player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("Nobody is waiting on you."));
+            return;
+        }
+        openFor(waiting.getFirst());
+    }
+
+    static void openFor(TeamPayloads.Member member) {
+        if (member.need().equals("REVIEW") || member.need().equals("FAILED")) ClientPlayNetworking.send(new TeamPayloads.RunRequest(member.id()));
+        else Minecraft.getInstance().setScreenAndShow(new AttentionScreen(member));
     }
 }
