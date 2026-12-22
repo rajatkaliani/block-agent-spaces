@@ -163,7 +163,7 @@ public final class JobWalkthroughTest implements FabricClientGameTest {
 
     /** A lead and five agents in every state, with a question waiting, a passed run to review and a failed one. */
     private void realTeam() {
-        runnerSays("{\"id\":\"runner\",\"repo\":\"my-app\",\"checks\":{\"git\":\"ok: 2.45\",\"claude\":\"ok: signed in\",\"codex\":\"ok: signed in\"}}");
+        runnerSays("{\"id\":\"runner\",\"repo\":\"my-app\"," + places() + "\"checks\":{\"git\":\"ok: 2.45\",\"claude\":\"ok: signed in\",\"codex\":\"ok: signed in\"}}");
         post("/v1/tasks", "{\"id\":\"T-1\",\"title\":\"Fix the login redirect\",\"status\":\"in_progress\"}");
         post("/v1/tasks", "{\"id\":\"T-2\",\"title\":\"Add rate limiting\",\"status\":\"blocked\"}");
         post("/v1/tasks", "{\"id\":\"T-3\",\"title\":\"Migrate user table\",\"status\":\"in_review\"}");
@@ -176,14 +176,14 @@ public final class JobWalkthroughTest implements FabricClientGameTest {
         post("/v1/agents", "{\"id\":\"tess\",\"displayName\":\"Tess\",\"state\":\"complete\",\"provider\":\"claude\",\"taskId\":\"T-3\",\"detail\":\"Migration written\"}");
         post("/v1/agents", "{\"id\":\"kit\",\"displayName\":\"Kit\",\"state\":\"idle\",\"provider\":\"codex\",\"detail\":\"Waiting for work\"}");
         post("/v1/agents", "{\"id\":\"rui\",\"displayName\":\"Rui\",\"state\":\"working\",\"provider\":\"claude\",\"taskId\":\"T-6\",\"detail\":\"Running the checkout suite\"}");
-        post("/v1/requests", "{\"id\":\"q1\",\"agentId\":\"bo\",\"kind\":\"question\",\"prompt\":\"Which Redis should rate limiting use?\",\"options\":[\"The shared one\",\"A new instance\",\"In memory for now\"]}");
+        post("/v1/requests", "{\"id\":\"q1\",\"agentId\":\"bo\",\"kind\":\"question\",\"prompt\":\"Which Redis should rate limiting use? Background: https://github.com/acme/my-app/pull/42 and docs/limits.md\",\"options\":[\"The shared one\",\"A new instance\",\"In memory for now\"]}");
         post("/v1/runs", "{\"id\":\"r1\",\"agentId\":\"tess\",\"taskId\":\"T-3\",\"status\":\"succeeded\",\"summary\":\"Added the migration and a rollback.\",\"branch\":\"agent/tess/T-3\",\"changedFiles\":[\"db/migrations/0042_users.sql\",\"db/rollback/0042_users.sql\",\"tests/test_migration.py\"],\"tests\":\"passed\",\"testSummary\":\"48 passed\"}");
         post("/v1/runs", "{\"id\":\"r2\",\"agentId\":\"rui\",\"taskId\":\"T-6\",\"status\":\"failed\",\"summary\":\"The suite still fails on checkout.\",\"branch\":\"agent/rui/T-6\",\"changedFiles\":[\"tests/test_checkout.py\"],\"tests\":\"failed\",\"testSummary\":\"2 failed, 31 passed\"}");
     }
 
     /** Twenty agents, sixty tickets and three hundred graph nodes. */
     private void messyProject() {
-        runnerSays("{\"id\":\"runner\",\"repo\":\"my-app\",\"checks\":{\"git\":\"ok: 2.45\",\"claude\":\"ok: signed in\",\"codex\":\"missing: run codex login\"}}");
+        runnerSays("{\"id\":\"runner\",\"repo\":\"my-app\"," + places() + "\"checks\":{\"git\":\"ok: 2.45\",\"claude\":\"ok: signed in\",\"codex\":\"missing: run codex login\"}}");
         // 240 files in nine folders, a dozen of them imported from everywhere, and a node for each ticket.
         String[] folders = {"src/auth", "src/api", "src/ui", "src/db", "src/billing", "src/search", "tests/auth", "tests/api", "docs"};
         String[] names = {"Session", "Token", "Router", "Cache", "Query", "Form", "Invoice", "Index", "Mapper", "Client"};
@@ -203,6 +203,35 @@ public final class JobWalkthroughTest implements FabricClientGameTest {
     }
 
     /** Like a real runner, keeps saying it is there every few seconds until {@link #heartbeat} is cleared. */
+    private static java.nio.file.Path practiceRepo;
+
+    /**
+     * A small repository on this machine, so the files the test talks about are really there and the screens
+     * can offer to open them. Returns the part of the runner's hello that says where it is.
+     */
+    private static String places() {
+        try {
+            if (practiceRepo == null) {
+                java.nio.file.Path home = java.nio.file.Files.createTempDirectory("block-agents-practice");
+                practiceRepo = home.resolve("my-app");
+                String[] folders = {"src/auth", "src/api", "src/ui", "src/db", "src/billing", "src/search", "tests/auth", "tests/api", "docs"};
+                String[] names = {"Session", "Token", "Router", "Cache", "Query", "Form", "Invoice", "Index", "Mapper", "Client"};
+                for (String folder : folders) java.nio.file.Files.createDirectories(practiceRepo.resolve(folder));
+                for (int i = 0; i < 240; i++) java.nio.file.Files.writeString(practiceRepo.resolve(folders[i % folders.length]).resolve(names[i % names.length] + i + ".java"), "// practice\n");
+                java.nio.file.Files.writeString(practiceRepo.resolve("docs/limits.md"), "# Limits\n");
+                java.nio.file.Path tess = home.resolve("my-app-agents/tess");
+                for (String file : new String[] {"db/migrations/0042_users.sql", "db/rollback/0042_users.sql", "tests/test_migration.py"}) {
+                    java.nio.file.Files.createDirectories(tess.resolve(file).getParent());
+                    java.nio.file.Files.writeString(tess.resolve(file), "-- practice\n");
+                }
+            }
+            String root = practiceRepo.toString().replace("\\", "\\\\");
+            return "\"path\":\"" + root + "\",\"worktrees\":\"" + root + "-agents\",\"web\":\"https://github.com/acme/my-app\",";
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private void runnerSays(String body) {
         post("/v1/runner", body);
         heartbeat = body;
