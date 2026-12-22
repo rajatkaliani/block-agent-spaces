@@ -24,8 +24,9 @@ import net.minecraft.network.chat.Component;
  * highlighted: which agents are near it, what uses it, and what it uses. Everything is a
  * list, so nothing overlaps or runs off the screen however large the graph is.
  */
-final class GraphScreen extends Screen {
-    private static final int ROW = 11, TOP = 62, MARGIN = 8, MAX_RESULTS = 200, MAX_LINKS = 150;
+final class GraphScreen extends UiScreen {
+    private final Ui.Glide leftGlide = new Ui.Glide(), rightGlide = new Ui.Glide();
+    private static final int ROW = 13, TOP = 62, MARGIN = 8, MAX_RESULTS = 200, MAX_LINKS = 150;
     private static GraphScreen active;
 
     private enum Kind { HEADER, TEXT, NODE, AGENT }
@@ -61,9 +62,8 @@ final class GraphScreen extends Screen {
 
     @Override protected void init() {
         String typed = search == null ? "" : search.getValue();
-        search = new EditBox(font, MARGIN, 22, width - MARGIN * 2, 18, Component.literal("Search the graph"));
+        search = Ui.field(font, MARGIN, 21, width - MARGIN * 2, 18, "Type to search. Try a file name, a ticket, type:file or in:src/auth");
         search.setMaxLength(80);
-        search.setHint(Component.literal("Type to search. Try a file name, a ticket, type:file or in:src/auth"));
         search.setValue(typed);
         search.setResponder(value -> { inDetail = false; refreshResults(true); });
         addRenderableWidget(search);
@@ -200,11 +200,11 @@ final class GraphScreen extends Screen {
         List<Chip> chips = new ArrayList<>();
         int x = MARGIN;
         String all = "all " + index.size();
-        chips.add(new Chip("", all, x, font.width(all) + 8));
-        x += font.width(all) + 12;
+        chips.add(new Chip("", all, x, Ui.width(font, all) + 8));
+        x += Ui.width(font, all) + 12;
         for (Map.Entry<String, Integer> entry : index.typeCounts().entrySet()) {
             String label = entry.getKey() + " " + entry.getValue();
-            int w = font.width(label) + 8;
+            int w = Ui.width(font, label) + 8;
             if (x + w > width - MARGIN) break;
             chips.add(new Chip(entry.getKey(), label, x, w));
             x += w + 4;
@@ -224,24 +224,27 @@ final class GraphScreen extends Screen {
 
     // ---- drawing ----
 
-    @Override public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float delta) { g.fill(0, 0, width, height, Ui.NIGHT); }
+    @Override protected int backdrop() { return Ui.NIGHT; }
 
     @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
+        arrive(g);
+        Ui.fieldBack(g, search);
         super.extractRenderState(g, mx, my, delta);
         GraphAtlas.Atlas atlas = index.atlas();
-        g.text(font, "KNOWLEDGE GRAPH", MARGIN, 8, Ui.BRASS, false);
+        Ui.text(g, font, "KNOWLEDGE GRAPH", MARGIN, 8, Ui.BRASS);
         String counts = atlas.truncated() ? "showing " + atlas.nodes().size() + " of " + atlas.totalNodes() + " nodes, " + atlas.edges().size() + " of " + atlas.totalEdges() + " links"
             : atlas.nodes().size() + " nodes, " + atlas.edges().size() + " links";
-        int afterTitle = MARGIN + font.width("KNOWLEDGE GRAPH") + 8;
-        g.text(font, counts, afterTitle, 8, atlas.truncated() ? Ui.ALERT : Ui.DIM, false);
-        String state = Ui.clip(font, status, Math.max(20, width - afterTitle - font.width(counts) - MARGIN * 2));
-        g.text(font, state, width - MARGIN - font.width(state), 8, Ui.DIM, false);
+        int afterTitle = MARGIN + Ui.width(font, "KNOWLEDGE GRAPH") + 8;
+        Ui.text(g, font, counts, afterTitle, 8, atlas.truncated() ? Ui.ALERT : Ui.DIM);
+        String state = Ui.clip(font, status, Math.max(20, width - afterTitle - Ui.width(font, counts) - MARGIN * 2));
+        Ui.text(g, font, state, width - MARGIN - Ui.width(font, state), 8, Ui.DIM);
 
         for (Chip chip : chips()) {
             boolean on = chip.type().equals(typeFilter);
-            g.fill(chip.x(), 44, chip.x() + chip.w(), 56, on ? Ui.PANEL_LIGHT : Ui.PANEL);
-            if (on) Ui.frame(g, chip.x(), 44, chip.w(), 12, Ui.BRASS);
-            g.text(font, chip.label(), chip.x() + 4, 46, on ? Ui.TEXT : chip.type().isEmpty() ? Ui.DIM : typeColour(chip.type()), false);
+            boolean over = mx >= chip.x() && mx < chip.x() + chip.w() && my >= 43 && my < 56;
+            Ui.card(g, chip.x(), 43, chip.w(), 13, on ? 0x38FFFFFF : over ? 0x24FFFFFF : Ui.SURFACE);
+            if (on) Ui.frame(g, chip.x(), 43, chip.w(), 13, Ui.BRASS);
+            Ui.text(g, font, chip.label(), chip.x() + 6, 46, on ? Ui.TEXT : chip.type().isEmpty() ? Ui.DIM : typeColour(chip.type()));
         }
         drawLeft(g, mx, my);
         drawRight(g, mx, my);
@@ -249,34 +252,40 @@ final class GraphScreen extends Screen {
         int x = MARGIN, y = height - 13;
         String[][] keys = {{"↑↓", "Move"}, {"Enter", inDetail ? "Go there" : browsing() ? "Look inside" : "Step in"}, {"Tab", "Switch side"}, {"Backspace", "Back"}, {"Ctrl+T", "Type"}, {"Esc", "Close"}};
         for (String[] key : keys) {
-            if (x + font.width(key[0]) + font.width(key[1]) + 17 > width - MARGIN) break;
+            if (x + Ui.width(font, key[0]) + Ui.width(font, key[1]) + 17 > width - MARGIN) break;
             x = Ui.key(g, font, key[0], key[1], x, y);
         }
+        settle(g);
     }
 
     private void drawLeft(GuiGraphicsExtractor g, int mx, int my) {
         int x = MARGIN, w = leftW();
         Ui.panel(g, x, TOP, w, bottom() - TOP);
         String title = browsing() ? "AREAS OF THE PROJECT" : matchCount + (matchCount == 1 ? " MATCH" : " MATCHES") + (matchCount > results.size() ? ", FIRST " + results.size() : "");
-        g.text(font, title, x + 5, TOP + 4, inDetail ? Ui.BRASS_DIM : Ui.BRASS, false);
+        Ui.text(g, font, title, x + 8, TOP + 5, inDetail ? Ui.BRASS_DIM : Ui.BRASS);
         int size = leftSize(), visible = leftRows();
         leftScroll = Math.max(0, Math.min(leftScroll, Math.max(0, size - visible)));
         int largest = browsing() && size > 0 ? index.areas().get(0).size() : 1;
+        if (size > 0 && cursor >= leftScroll && cursor < leftScroll + visible) {
+            // The side you are on has the bright highlight; the other keeps a quiet one so you can see where you were.
+            float hy = leftGlide.to(TOP + 16 + (cursor - leftScroll) * ROW - 3);
+            Ui.card(g, x + 3, hy, w - 6, ROW, inDetail ? Ui.SURFACE : Ui.PANEL_LIGHT);
+            if (!inDetail) Ui.mark(g, x + 4, hy + 2, ROW - 4, Ui.BRASS);
+        }
         for (int i = leftScroll; i < Math.min(size, leftScroll + visible); i++) {
             int y = TOP + 16 + (i - leftScroll) * ROW;
             boolean chosen = i == cursor;
-            if (chosen) {
-                if (!inDetail) g.fill(x + 1, y - 1, x + w - 1, y + ROW - 1, Ui.PANEL_LIGHT);
-                Ui.frame(g, x + 1, y - 1, w - 2, ROW, inDetail ? Ui.BRASS_DIM : Ui.BRASS);
-            } else if (mx >= x && mx < x + w && my >= y - 1 && my < y + ROW - 1) g.fill(x + 1, y - 1, x + w - 1, y + ROW - 1, 0x30FFFFFF);
+            if (!chosen && mx >= x && mx < x + w && my >= y - 3 && my < y + ROW - 3) Ui.card(g, x + 3, y - 3, w - 6, ROW, Ui.SURFACE);
             if (browsing()) {
                 GraphIndex.Area area = index.areas().get(i);
                 String right = (area.workers().isEmpty() ? "" : Looks.icon("WORKING") + area.workers().size() + "  ") + area.size();
-                int rightW = font.width(right);
-                g.text(font, Ui.clip(font, area.key(), w - rightW - 16), x + 5, y, Ui.TEXT, false);
-                g.text(font, right, x + w - 5 - rightW, y, area.workers().isEmpty() ? Ui.DIM : Ui.AMBER, false);
-                g.fill(x + 5, y + ROW - 3, x + 5 + Math.max(1, (w - 10) * area.size() / Math.max(1, largest)), y + ROW - 2, Ui.BRASS_DIM);
-            } else nodeLine(g, results.get(i), "", x + 5, y, w - 10);
+                int rightW = Ui.width(font, right);
+                // How big the area is, as a faint bar behind its count: readable as a number, comparable as a length.
+                int bar = Math.max(2, 46 * area.size() / Math.max(1, largest));
+                g.fill(x + w - 9 - bar, y + 9, x + w - 9, y + 10, Ui.alpha(Ui.BRASS, 0.55f));
+                Ui.text(g, font, Ui.clip(font, area.key(), w - rightW - 26), x + 11, y, Ui.TEXT);
+                Ui.text(g, font, right, x + w - 9 - rightW, y, area.workers().isEmpty() ? Ui.DIM : Ui.AMBER);
+            } else nodeLine(g, results.get(i), "", x + 11, y, w - 20);
         }
         if (size > leftScroll + visible) more(g, size - leftScroll - visible, x + w - 5, bottom() - 10);
     }
@@ -285,29 +294,30 @@ final class GraphScreen extends Screen {
     private void nodeLine(GuiGraphicsExtractor g, int node, String note, int x, int y, int w) {
         GraphAtlas.Node item = index.node(node);
         String tag = item.type().isEmpty() ? "node" : item.type();
-        g.text(font, tag, x, y, typeColour(item.type()), false);
-        int at = x + Math.max(30, font.width(tag) + 5);
+        Ui.text(g, font, tag, x, y, typeColour(item.type()));
+        int at = x + Math.max(30, Ui.width(font, tag) + 5);
         List<GraphAtlas.Worker> here = index.workersAt(node);
         String right = here.isEmpty() ? note : Looks.icon(here.get(0).live() ? here.get(0).state() : "UNKNOWN") + " " + here.get(0).name() + (here.size() > 1 ? " +" + (here.size() - 1) : "");
-        int rightW = right.isEmpty() ? 0 : Math.min(font.width(right), w / 3) + 6;
+        int rightW = right.isEmpty() ? 0 : Math.min(Ui.width(font, right), w / 3) + 6;
         if (!right.isEmpty()) {
             String clipped = Ui.clip(font, right, rightW - 6);
-            g.text(font, clipped, x + w - font.width(clipped), y, here.isEmpty() ? Ui.FAINT : here.get(0).live() ? Ui.stateColour(here.get(0).state()) : Ui.STONE, false);
+            Ui.text(g, font, clipped, x + w - Ui.width(font, clipped), y, here.isEmpty() ? Ui.FAINT : here.get(0).live() ? Ui.stateColour(here.get(0).state()) : Ui.STONE);
         }
         String label = item.label();
         int slash = label.lastIndexOf('/');
         String name = slash >= 0 && slash < label.length() - 1 ? label.substring(slash + 1) : label, folder = slash > 0 ? label.substring(0, slash) : "";
         int room = x + w - rightW - at;
         String shown = Ui.clip(font, name, room);
-        g.text(font, shown, at, y, Ui.TEXT, false);
-        int left = room - font.width(shown) - 6;
-        if (!folder.isEmpty() && left > 24) g.text(font, Ui.clip(font, folder, left), at + font.width(shown) + 6, y, Ui.FAINT, false);
+        Ui.text(g, font, shown, at, y, Ui.TEXT);
+        int left = room - Ui.width(font, shown) - 6;
+        if (!folder.isEmpty() && left > 24) Ui.text(g, font, Ui.clip(font, folder, left), at + Ui.width(font, shown) + 6, y, Ui.FAINT);
     }
 
     private void more(GuiGraphicsExtractor g, int count, int rightEdge, int y) {
         String words = "↓ " + count + " more";
-        g.fill(rightEdge - font.width(words) - 3, y - 1, rightEdge + 2, y + 9, Ui.PANEL);
-        g.text(font, words, rightEdge - font.width(words), y, Ui.BRASS, false);
+        int w = Ui.width(font, words);
+        Ui.card(g, rightEdge - w - 8, y - 3, w + 10, 13, 0xF01B2233);
+        Ui.text(g, font, words, rightEdge - w - 3, y, Ui.BRASS);
     }
 
     private void drawRight(GuiGraphicsExtractor g, int mx, int my) {
@@ -315,12 +325,12 @@ final class GraphScreen extends Screen {
         Ui.panel(g, x, TOP, w, bottom() - TOP);
         if (focus >= 0) {
             GraphAtlas.Node node = index.node(focus);
-            g.text(font, (node.type().isEmpty() ? "node" : node.type()).toUpperCase(), x + 6, TOP + 5, typeColour(node.type()), false);
+            Ui.text(g, font, (node.type().isEmpty() ? "node" : node.type()).toUpperCase(), x + 6, TOP + 5, typeColour(node.type()));
             if (!history.isEmpty()) {
                 String back = "← " + history.size() + " back";
-                g.text(font, back, x + w - 6 - font.width(back), TOP + 5, Ui.FAINT, false);
+                Ui.text(g, font, back, x + w - 6 - Ui.width(font, back), TOP + 5, Ui.FAINT);
             }
-            g.text(font, Ui.clip(font, node.label(), w - 12), x + 6, TOP + 16, Ui.TEXT, false);
+            Ui.text(g, font, Ui.clip(font, node.label(), w - 12), x + 6, TOP + 16, Ui.TEXT);
             // The node between what needs it and what it needs.
             GraphIndex.Reach in = index.dependents(focus), out = index.dependencies(focus);
             String left = in.direct() + " use it", right = "uses " + out.direct(), middle = "THIS";
@@ -333,24 +343,28 @@ final class GraphScreen extends Screen {
         }
         int top = detailTop(), visible = detailRows();
         detailScroll = Math.max(0, Math.min(detailScroll, Math.max(0, rows.size() - visible)));
+        if (inDetail && detailCursor >= detailScroll && detailCursor < detailScroll + visible) {
+            float hy = rightGlide.to(top + (detailCursor - detailScroll) * ROW - 3);
+            Ui.card(g, x + 3, hy, w - 6, ROW, Ui.PANEL_LIGHT);
+            Ui.mark(g, x + 4, hy + 2, ROW - 4, Ui.BRASS);
+        } else rightGlide.jump();
         for (int i = detailScroll; i < Math.min(rows.size(), detailScroll + visible); i++) {
             Row row = rows.get(i);
             int y = top + (i - detailScroll) * ROW;
             boolean chosen = inDetail && i == detailCursor;
-            if (chosen) { g.fill(x + 1, y - 1, x + w - 1, y + ROW - 1, Ui.PANEL_LIGHT); Ui.frame(g, x + 1, y - 1, w - 2, ROW, Ui.BRASS); }
-            else if (row.selectable() && mx >= x && mx < x + w && my >= y - 1 && my < y + ROW - 1) g.fill(x + 1, y - 1, x + w - 1, y + ROW - 1, 0x30FFFFFF);
+            if (!chosen && row.selectable() && mx >= x && mx < x + w && my >= y - 3 && my < y + ROW - 3) Ui.card(g, x + 3, y - 3, w - 6, ROW, Ui.SURFACE);
             switch (row.kind()) {
-                case HEADER -> { g.text(font, Ui.clip(font, row.text(), w - 12), x + 6, y, Ui.BRASS, false); g.fill(x + 6, y + 9, x + w - 6, y + 10, Ui.BRASS_DIM); }
-                case TEXT -> g.text(font, Ui.clip(font, row.text(), w - 16), x + 10, y, row.colour(), false);
+                case HEADER -> { Ui.text(g, font, Ui.clip(font, row.text(), w - 12), x + 6, y, Ui.BRASS); g.fill(x + 8 + Ui.width(font, Ui.clip(font, row.text(), w - 12)), y + 4, x + w - 6, y + 5, Ui.EDGE); }
+                case TEXT -> Ui.text(g, font, Ui.clip(font, row.text(), w - 16), x + 10, y, row.colour());
                 case NODE -> nodeLine(g, row.node(), row.note(), x + 10, y, w - 16);
                 case AGENT -> {
                     GraphAtlas.Worker worker = index.workers().stream().filter(one -> one.id().equals(row.agentId())).findFirst().orElse(null);
                     String icon = Looks.icon(worker != null && worker.live() ? worker.state() : "UNKNOWN");
-                    g.text(font, icon, x + 10, y, row.colour(), false);
-                    int noteW = font.width(row.note());
+                    Ui.text(g, font, icon, x + 10, y, row.colour());
+                    int noteW = Ui.width(font, row.note());
                     int textX = x + 22 + Ui.badge(g, font, row.agentId(), x + 22, y);
-                    g.text(font, Ui.clip(font, row.text(), x + w - 12 - noteW - textX), textX, y, Ui.TEXT, false);
-                    g.text(font, row.note(), x + w - 6 - noteW, y, row.colour(), false);
+                    Ui.text(g, font, Ui.clip(font, row.text(), x + w - 12 - noteW - textX), textX, y, Ui.TEXT);
+                    Ui.text(g, font, row.note(), x + w - 6 - noteW, y, row.colour());
                 }
             }
         }
@@ -358,17 +372,17 @@ final class GraphScreen extends Screen {
     }
 
     private void pill(GuiGraphicsExtractor g, int x, int y, int w, String words, boolean lit) {
-        g.fill(x, y, x + w, y + 14, Ui.PANEL_LIGHT);
-        Ui.frame(g, x, y, w, 14, lit ? Ui.BRASS : Ui.BRASS_DIM);
+        Ui.card(g, x, y, w, 14, lit ? Ui.PANEL_LIGHT : Ui.SURFACE);
+        Ui.frame(g, x, y, w, 14, lit ? Ui.alpha(Ui.BRASS, 0.8f) : Ui.EDGE);
         String shown = Ui.clip(font, words, w - 6);
-        g.text(font, shown, x + (w - font.width(shown)) / 2, y + 3, lit ? Ui.TEXT : Ui.FAINT, false);
+        Ui.text(g, font, shown, x + (w - Ui.width(font, shown)) / 2, y + 3, lit ? Ui.TEXT : Ui.FAINT);
     }
 
     private void arrow(GuiGraphicsExtractor g, int from, int to, int y) {
-        if (to - from < 6) return;
-        g.fill(from + 2, y, to - 2, y + 1, Ui.BRASS_DIM);
-        g.fill(to - 5, y - 2, to - 4, y + 3, Ui.BRASS_DIM);
-        g.fill(to - 4, y - 1, to - 3, y + 2, Ui.BRASS_DIM);
+        if (to - from < 12) return;
+        String head = Looks.icon("ARROW");
+        g.fill(from + 4, y, to - 10, y + 1, Ui.BRASS_DIM);
+        Ui.text(g, font, head, to - 11, y - 4, Ui.BRASS_DIM);
     }
 
     // ---- input ----
