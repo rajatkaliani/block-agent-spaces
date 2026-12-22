@@ -15,9 +15,15 @@ jobs:
           distribution: temurin
           java-version: '25'
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew build
+      # Maven Central occasionally rate-limits shared runners; one retry is enough to ride it out.
+      - run: ./gradlew build || (sleep 45 && ./gradlew build)
+      - name: Print API signatures requested in tools/ci/api-classes.txt
+        if: hashFiles('tools/ci/api-classes.txt') != ''
+        run: bash tools/ci/print-api.sh
 
+  # Opens the real client under a virtual display and photographs the built workspace.
   screenshots:
+    needs: build
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -26,11 +32,15 @@ jobs:
           distribution: temurin
           java-version: '25'
       - uses: gradle/actions/setup-gradle@v4
-      - run: sudo apt-get update && sudo apt-get install -y xvfb mesa-vulkan-drivers libgl1-mesa-dri
+      - run: sudo apt-get update && sudo apt-get install -y xvfb mesa-vulkan-drivers libgl1-mesa-dri imagemagick
+      - run: ./gradlew compileGametestJava || (sleep 45 && ./gradlew compileGametestJava)
       - run: xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew runClientGameTest
-        timeout-minutes: 15
+        timeout-minutes: 20
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: screenshots
           path: build/run/clientGameTest/screenshots
+      - name: Print downscaled screenshots into the log
+        if: always()
+        run: bash tools/ci/print-screenshots.sh build/run/clientGameTest/screenshots

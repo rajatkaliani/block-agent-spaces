@@ -28,7 +28,7 @@ public final class WorkspaceScreenshotTest implements FabricClientGameTest {
             server.runCommand("tp @p 0.5 ~ 0.5 180 0");
             context.waitTicks(10);
             server.runCommand("execute as @p at @s run summon marker ~ ~ ~ {Tags:[\"camera_origin\"]}");
-            server.runCommand("execute as @p at @s run blockagents start");
+            server.runCommand("execute as @p at @s run blockagents build");
             context.waitTicks(40);
             server.runCommand("gamemode spectator @a");
             for (Shot shot : SHOTS) {
