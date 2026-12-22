@@ -1,0 +1,8 @@
+{
+ "parent": "minecraft:block/cube_bottom_top",
+ "textures": {
+  "bottom": "block_agent_spaces:block/brass",
+  "side": "block_agent_spaces:block/lamp_idle",
+  "top": "block_agent_spaces:block/brass"
+ }
+}

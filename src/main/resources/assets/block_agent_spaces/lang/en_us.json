@@ -1,0 +1,22 @@
+{
+ "block.block_agent_spaces.board": "Ticket Board Panel",
+ "block.block_agent_spaces.brass": "Observatory Brass",
+ "block.block_agent_spaces.deck": "Observatory Deck",
+ "block.block_agent_spaces.deck_inlay": "Inlaid Observatory Deck",
+ "block.block_agent_spaces.lamp_blocked": "Station Lamp (blocked)",
+ "block.block_agent_spaces.lamp_complete": "Station Lamp (complete)",
+ "block.block_agent_spaces.lamp_idle": "Station Lamp (idle)",
+ "block.block_agent_spaces.lamp_reviewing": "Station Lamp (reviewing)",
+ "block.block_agent_spaces.lamp_unknown": "Station Lamp (not known)",
+ "block.block_agent_spaces.lamp_working": "Station Lamp (working)",
+ "block.block_agent_spaces.plinth": "Agent Plinth",
+ "block.block_agent_spaces.wall": "Observatory Wall",
+ "key.block_agent_spaces.give_work": "Give an agent work",
+ "key.block_agent_spaces.graph": "Open the knowledge graph",
+ "key.block_agent_spaces.needs_me": "Go to who needs me",
+ "key.block_agent_spaces.team": "Show or hide the team strip",
+ "key.category.block_agent_spaces.main": "Block Agent Spaces",
+ "subtitles.block_agent_spaces.failed": "A run failed",
+ "subtitles.block_agent_spaces.finished": "An agent finished",
+ "subtitles.block_agent_spaces.needs_you": "An agent needs you"
+}
