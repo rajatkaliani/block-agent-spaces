@@ -63,6 +63,8 @@ final class ObservatoryEntities {
     }
 
     private record Animated(Entity entity, Part part) { }
+    /** How long one frame of motion lasts; the refresher calls {@link #animate} this often. */
+    static final int FRAME_TICKS = 10;
 
     /** What each entity was last given, so an unchanged part costs nothing and sends nothing. */
     private final Map<UUID, Part> applied = new HashMap<>();
@@ -102,7 +104,8 @@ final class ObservatoryEntities {
                 applied.put(entity.getUUID(), part);
             }
             if (fresh) level.addFreshEntity(entity);
-            if (part.kind() == Kind.FIGURE && !part.altModel().isEmpty()) animated.add(new Animated(entity, part));
+            // Every figure we have live news of moves a little; one turned to stone stays perfectly still.
+            if (part.kind() == Kind.FIGURE && (part.lit() || !part.altModel().isEmpty())) animated.add(new Animated(entity, part));
         }
         animatedBySite.put(site, animated);
     }
@@ -127,7 +130,16 @@ final class ObservatoryEntities {
     void animate(boolean secondFrame) {
         for (List<Animated> figures : animatedBySite.values()) for (Animated figure : figures) {
             if (figure.entity().isRemoved() || !(figure.entity() instanceof Display.ItemDisplay display)) continue;
-            display.setItemStack(stack(secondFrame ? figure.part().altModel() : figure.part().model(), figure.part().tint()));
+            Part part = figure.part();
+            if (!part.altModel().isEmpty()) display.setItemStack(stack(secondFrame ? part.altModel() : part.model(), part.tint()));
+            if (!part.lit()) continue;
+            // The client glides between the two sizes over the whole frame, so this reads as breathing
+            // (deeper while working) for the cost of one small update per figure every half second.
+            float stretch = secondFrame ? (part.model().contains("working") ? 1.05f : 1.015f) : 1f;
+            display.setTransformationInterpolationDuration(FRAME_TICKS);
+            // A changed delay is what tells the client to start a new glide.
+            display.setTransformationInterpolationDelay(secondFrame ? 0 : -1);
+            display.setTransformation(standing(part.scale(), stretch));
         }
     }
 
@@ -169,7 +181,7 @@ final class ObservatoryEntities {
                 figure.setShadowRadius(0.6f);
                 figure.setShadowStrength(0.7f);
                 // The model's feet are half a block below its middle, so it is lifted to stand on the plinth.
-                figure.setTransformation(scaled(part.scale(), 0.5f * part.scale()));
+                figure.setTransformation(standing(part.scale(), 1f));
                 Set<String> stale = new HashSet<>();
                 for (String tag : entity.entityTags()) if (tag.startsWith(STATION_TAG)) stale.add(tag);
                 stale.forEach(entity::removeTag);
@@ -182,6 +194,11 @@ final class ObservatoryEntities {
                 box.setResponse(true);
             }
         }
+    }
+
+    /** A figure standing on its plinth, stretched upward by {@code stretch} with its feet staying put. */
+    private static Transformation standing(float scale, float stretch) {
+        return new Transformation(new Vector3f(0f, 0.5f * scale * stretch, 0f), new Quaternionf(), new Vector3f(scale, scale * stretch, scale), new Quaternionf());
     }
 
     private static Transformation scaled(float scale, float lift) {
