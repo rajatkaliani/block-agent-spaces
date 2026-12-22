@@ -45,7 +45,7 @@ public final class BlockAgentSpacesClient implements ClientModInitializer {
         });
         ClientPlayNetworking.registerGlobalReceiver(ConversationPayloads.Update.TYPE, (payload, context) -> {
             ConversationScreen screen = ConversationScreen.active();
-            if (screen != null && screen.displays(payload.snapshot().agentId())) screen.update(payload);
+            if (screen != null && screen.displays(payload.snapshot().agentId())) screen.update(payload.snapshot());
         });
         ClientPlayNetworking.registerGlobalReceiver(ConversationPayloads.SendResult.TYPE, (payload, context) -> {
             ConversationScreen screen = ConversationScreen.active();
