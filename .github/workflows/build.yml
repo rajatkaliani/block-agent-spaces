@@ -30,7 +30,14 @@ jobs:
           java-version: '25'
       - uses: gradle/actions/setup-gradle@v4
       - run: sudo apt-get update && sudo apt-get install -y xvfb mesa-vulkan-drivers libgl1-mesa-dri imagemagick
-      - run: ./gradlew compileGametestJava || (sleep 45 && ./gradlew compileGametestJava)
+      # Maven Central sometimes answers 429 (too many requests) to the runner. Wait longer each time rather than fail.
+      - run: |
+          for wait in 30 60 120 180 240; do
+            ./gradlew compileGametestJava && exit 0
+            echo "Dependencies were refused; trying again in ${wait}s"
+            sleep "$wait"
+          done
+          ./gradlew compileGametestJava
       - run: xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew runClientGameTest
         timeout-minutes: 20
       - uses: actions/upload-artifact@v4
