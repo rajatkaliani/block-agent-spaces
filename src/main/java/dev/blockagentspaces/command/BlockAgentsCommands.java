@@ -94,7 +94,7 @@ public final class BlockAgentsCommands {
     }
     /** Says, step by step, what is and is not set up, with the exact thing to do next. */
     private static int setup(CommandSourceStack source, WorldState state, LocalBridge bridge) {
-        TeamView view = TeamView.of(state, Instant.now());
+        TeamView.View view = TeamView.of(state, Instant.now());
         tell(source, "Block Agent Spaces setup:");
         for (SetupGuide.Step step : SetupGuide.steps(bridge.isRunning(), bridge.port(), state.runner(), view.source(), state.agents().size(), runnerPath)) tell(source, step.line());
         return Command.SINGLE_SUCCESS;
