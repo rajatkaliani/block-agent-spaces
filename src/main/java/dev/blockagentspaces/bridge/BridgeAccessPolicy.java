@@ -27,6 +27,32 @@ public final class BridgeAccessPolicy {
         return new BridgeAccessPolicy(token, demo);
     }
 
+    /**
+     * The same as {@link #fromEnvironment()}, except that when nobody configured a token the game
+     * makes one itself and keeps it in {@code tokenFile}. A runner on the same computer reads that
+     * file, so pairing needs no copying; other programs that cannot read the file stay locked out.
+     */
+    public static BridgeAccessPolicy fromEnvironmentOrFile(java.nio.file.Path tokenFile) {
+        BridgeAccessPolicy configured = fromEnvironment();
+        if (configured.hasConfiguredToken() || configured.isExplicitDemoMode()) return configured;
+        try {
+            if (java.nio.file.Files.isRegularFile(tokenFile)) {
+                String saved = java.nio.file.Files.readString(tokenFile).trim();
+                if (saved.length() >= 16) return new BridgeAccessPolicy(saved, false);
+            }
+            byte[] random = new byte[24];
+            new java.security.SecureRandom().nextBytes(random);
+            String token = java.util.HexFormat.of().formatHex(random);
+            java.nio.file.Files.createDirectories(tokenFile.getParent());
+            java.nio.file.Files.writeString(tokenFile, token + "\n");
+            try { java.nio.file.Files.setPosixFilePermissions(tokenFile, java.nio.file.attribute.PosixFilePermissions.fromString("rw-------")); }
+            catch (UnsupportedOperationException notPosix) { /* Windows keeps the user profile's own protection. */ }
+            return new BridgeAccessPolicy(token, false);
+        } catch (java.io.IOException unwritable) {
+            return configured;
+        }
+    }
+
     /** Creates a policy for tests or a server-side configuration adapter. */
     public static BridgeAccessPolicy configured(String pairingToken, boolean explicitDemoMode) {
         return new BridgeAccessPolicy(pairingToken, explicitDemoMode);
