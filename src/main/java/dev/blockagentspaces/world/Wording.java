@@ -42,11 +42,24 @@ public final class Wording {
         String icon = member.needsYou() ? needIcon(member.need()) : live ? Looks.icon(member.state().name()) : Looks.icon("UNKNOWN");
         Line name = line(span(icon + " ", member.needsYou() ? ALERT : colour), span(clip(member.name(), 12), WHITE));
         Line state = switch (member.known()) {
-            case LIVE -> line(span(member.state().name(), colour), span(" " + Freshness.age(member.ageSeconds()), DIM));
+            // What is needed from the player outranks what the agent last said it was doing, as on the strip.
+            case LIVE -> member.needsYou()
+                ? line(span(needWords(member.need()), member.need() == TeamView.Need.REVIEW ? GREEN : ALERT), span(" " + Freshness.age(member.ageSeconds()), DIM))
+                : line(span(member.state().name(), colour), span(" " + Freshness.age(member.ageSeconds()), DIM));
             case LAST_KNOWN -> line(span("WAS " + member.state().name(), STONE));
             case EXAMPLE -> line(span("EXAMPLE", STONE));
         };
         return List.of(name, state);
+    }
+
+    private static String needWords(TeamView.Need need) {
+        return switch (need) {
+            case ANSWER -> "ASKS YOU";
+            case BLOCKED -> "BLOCKED";
+            case FAILED -> "RUN FAILED";
+            case REVIEW -> "REVIEW IT";
+            default -> "";
+        };
     }
 
     /** The smaller lines under the sign: what is needed from the player, how old the news is, and the ticket. */
