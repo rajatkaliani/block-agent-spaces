@@ -18,8 +18,8 @@ import java.util.List;
  * Give an agent work without remembering a command: type what should be done, press Enter.
  * The arrow keys or Tab choose who; a free agent is suggested, and new agents are one row away.
  */
-final class GiveWorkScreen extends Screen {
-    private static final int ROW = 13, TAB_KEY = InputConstants.KEY_TAB;
+final class GiveWorkScreen extends UiScreen {
+    private static final int ROW = 15, TAB_KEY = InputConstants.KEY_TAB;
 
     private record Target(String agentId, String provider, String label, String note, String icon, int colour, boolean ready) { }
 
@@ -29,6 +29,7 @@ final class GiveWorkScreen extends Screen {
     private int selected = -1;
     private int scroll;
     private String refusal = "";
+    private final Ui.Glide highlight = new Ui.Glide();
 
     GiveWorkScreen(String preferredAgent) {
         super(Component.literal("Give work"));
@@ -43,9 +44,8 @@ final class GiveWorkScreen extends Screen {
 
     @Override protected void init() {
         String typed = task == null ? "" : task.getValue();
-        task = new EditBox(font, panelX() + 10, panelY() + 24, panelW() - 20, 18, Component.literal("What should be done"));
+        task = Ui.field(font, panelX() + 10, panelY() + 24, panelW() - 20, 18, "What should be done? e.g. Fix the failing login test");
         task.setMaxLength(400);
-        task.setHint(Component.literal("What should be done? e.g. Fix the failing login test"));
         task.setValue(typed);
         addRenderableWidget(task);
         setInitialFocus(task);
@@ -86,11 +86,8 @@ final class GiveWorkScreen extends Screen {
 
     @Override public void tick() { super.tick(); rebuildTargets(); }
 
-    @Override public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float delta) {
-        g.fill(0, 0, width, height, 0x90080B12);
-    }
-
     @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
+        arrive(g);
         int x = panelX(), y = panelY(), w = panelW();
         int rows = visibleRows();
         scroll = Math.max(0, Math.min(scroll, targets.size() - rows));
@@ -98,30 +95,37 @@ final class GiveWorkScreen extends Screen {
         if (selected >= scroll + rows) scroll = selected - rows + 1;
         int h = 62 + rows * ROW + 30;
         Ui.panel(g, x, y, w, h);
-        g.text(font, "GIVE WORK", x + 10, y + 8, Ui.BRASS, false);
+        Ui.fieldBack(g, task);
+        Ui.text(g, font, "GIVE WORK", x + 10, y + 8, Ui.BRASS);
         TeamPayloads.Status status = ClientTeam.status();
         boolean runner = status != null && status.sourceKind().equals("LIVE") && status.runnerSeen();
         String right = runner ? (status.repo().isBlank() ? "runner connected" : "in " + status.repo()) : "no runner connected: this will wait in the queue";
-        g.text(font, Ui.clip(font, right, w - 90), x + w - 10 - font.width(Ui.clip(font, right, w - 90)), y + 8, runner ? Ui.DIM : Ui.ALERT, false);
-        g.text(font, "TO", x + 10, y + 49, Ui.FAINT, false);
+        Ui.text(g, font, Ui.clip(font, right, w - 90), x + w - 10 - Ui.width(font, Ui.clip(font, right, w - 90)), y + 8, runner ? Ui.DIM : Ui.ALERT);
+        Ui.text(g, font, "TO", x + 10, y + 49, Ui.FAINT);
+        // The highlight glides to the chosen row rather than jumping, so the eye follows it.
+        if (selected >= scroll && selected < scroll + rows) {
+            float hy = highlight.to(listTop() + (selected - scroll) * ROW - 4);
+            Ui.card(g, x + 6, hy, w - 12, ROW, Ui.PANEL_LIGHT);
+            Ui.mark(g, x + 8, hy + 3, ROW - 6, Ui.BRASS);
+        }
         for (int i = scroll; i < Math.min(targets.size(), scroll + rows); i++) {
             Target target = targets.get(i);
             int ry = listTop() + (i - scroll) * ROW;
             boolean chosen = i == selected;
-            if (chosen) { g.fill(x + 6, ry - 2, x + w - 6, ry + ROW - 2, Ui.PANEL_LIGHT); g.fill(x + 6, ry - 2, x + 8, ry + ROW - 2, Ui.BRASS); }
-            g.text(font, target.icon(), x + 13, ry, target.colour(), false);
-            int labelX = x + 25 + Ui.badge(g, font, target.agentId(), x + 25, ry);
-            g.text(font, target.label(), labelX, ry, chosen ? Ui.TEXT : Ui.DIM, false);
-            int noteX = labelX + 6 + font.width(target.label());
-            g.text(font, Ui.clip(font, target.note(), x + w - 10 - noteX), noteX, ry, target.ready() ? Ui.FAINT : Ui.ALERT, false);
+            Ui.text(g, font, target.icon(), x + 15, ry, target.colour());
+            int labelX = x + 27 + Ui.badge(g, font, target.agentId(), x + 27, ry);
+            Ui.text(g, font, target.label(), labelX, ry, chosen ? Ui.TEXT : Ui.DIM);
+            int noteX = labelX + 6 + Ui.width(font, target.label());
+            Ui.text(g, font, Ui.clip(font, target.note(), x + w - 10 - noteX), noteX, ry, target.ready() ? Ui.FAINT : Ui.ALERT);
         }
-        if (targets.size() > rows) g.text(font, (scroll + 1) + "-" + Math.min(targets.size(), scroll + rows) + " of " + targets.size(), x + w - 60, y + 49, Ui.FAINT, false);
+        if (targets.size() > rows) Ui.text(g, font, (scroll + 1) + "-" + Math.min(targets.size(), scroll + rows) + " of " + targets.size(), x + w - 60, y + 49, Ui.FAINT);
         int hy = y + h - 16;
-        if (!refusal.isEmpty()) g.text(font, Ui.clip(font, refusal, w - 20), x + 10, hy - 12, Ui.ALERT, false);
+        if (!refusal.isEmpty()) Ui.text(g, font, Ui.clip(font, refusal, w - 20), x + 10, hy - 12, Ui.ALERT);
         int hx = Ui.key(g, font, "Enter", "Send", x + 10, hy);
         hx = Ui.key(g, font, "↑↓", "Choose who", hx, hy);
         Ui.key(g, font, "Esc", "Cancel", hx, hy);
         super.extractRenderState(g, mx, my, delta);
+        settle(g);
     }
 
     @Override public boolean keyPressed(KeyEvent event) {
@@ -134,8 +138,8 @@ final class GiveWorkScreen extends Screen {
     private void move(int by) { if (!targets.isEmpty()) selected = Math.floorMod(selected + by, targets.size()); }
 
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        int index = scroll + (int) Math.floor((event.y() - listTop() + 2) / ROW);
-        if (event.button() == 0 && event.x() >= panelX() && event.x() <= panelX() + panelW() && event.y() >= listTop() - 2 && index >= 0 && index < Math.min(targets.size(), scroll + visibleRows())) {
+        int index = scroll + (int) Math.floor((event.y() - listTop() + 4) / ROW);
+        if (event.button() == 0 && event.x() >= panelX() && event.x() <= panelX() + panelW() && event.y() >= listTop() - 4 && index >= 0 && index < Math.min(targets.size(), scroll + visibleRows())) {
             selected = index;
             if (doubleClick) submit();
             return true;

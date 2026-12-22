@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.UUID;
 
 /** Answers the agent that has been waiting longest: its question, its choices, one key each. */
-final class AttentionScreen extends Screen {
+final class AttentionScreen extends UiScreen {
     /** Key codes are not in order in this version of the game, so the number keys are listed. */
     private static final java.util.List<Integer> OPTION_KEYS = java.util.List.of(InputConstants.KEY_1, InputConstants.KEY_2, InputConstants.KEY_3, InputConstants.KEY_4, InputConstants.KEY_5, InputConstants.KEY_6);
     private static final int TAB_KEY = InputConstants.KEY_TAB;
@@ -48,14 +48,12 @@ final class AttentionScreen extends Screen {
             int bw = Math.max(60, (w - 20 - (options.size() - 1) * 4) / options.size());
             for (int i = 0; i < options.size(); i++) {
                 String option = options.get(i);
-                addRenderableWidget(Button.builder(Component.literal((i + 1) + "  " + Ui.clip(font, option, bw - 22)), button -> answer(option))
-                    .bounds(x + 10 + i * (bw + 4), y, bw, 20).build());
+                addRenderableWidget(new FlatButton(x + 10 + i * (bw + 4), y, bw, 20, (i + 1) + "   " + Ui.clip(font, option, bw - 24), button -> answer(option)));
             }
             y += 26;
         }
-        reply = new EditBox(font, x + 10, y, w - 20, 18, Component.literal("Reply"));
+        reply = Ui.field(font, x + 10, y, w - 20, 18, question() ? (options.isEmpty() ? "Type your answer" : "…or type a different answer") : "Tell " + (m == null ? "the agent" : m.name()) + " what to do");
         reply.setMaxLength(400);
-        reply.setHint(Component.literal(question() ? (options.isEmpty() ? "Type your answer" : "…or type a different answer") : "Tell " + (m == null ? "the agent" : m.name()) + " what to do"));
         reply.setValue(typed);
         addRenderableWidget(reply);
         if (!question() || options.isEmpty()) setInitialFocus(reply);
@@ -66,26 +64,26 @@ final class AttentionScreen extends Screen {
         if (!sent.isEmpty() && ++sentTicks > 12) next();
     }
 
-    @Override public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float delta) { g.fill(0, 0, width, height, 0x90080B12); }
-
     @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
+        arrive(g);
         TeamPayloads.Member m = member();
         int x = panelX(), y = panelY(), w = panelW();
         int h = 34 + promptLines() * 10 + 6 + (question() && m != null && !m.options().isEmpty() ? 26 : 0) + 24 + 26;
         Ui.panel(g, x, y, w, h);
+        Ui.fieldBack(g, reply);
         if (m == null) {
-            g.text(font, "That agent is no longer on the team.", x + 10, y + 10, Ui.DIM, false);
+            Ui.text(g, font, "That agent is no longer on the team.", x + 10, y + 10, Ui.DIM);
         } else {
             int position = 1, total = 0;
             List<TeamPayloads.Member> all = ClientTeam.attention();
             for (int i = 0; i < all.size(); i++) { total++; if (all.get(i).id().equals(agentId)) position = i + 1; }
-            g.text(font, Ui.icon(m), x + 10, y + 9, Ui.colour(m), false);
+            Ui.text(g, font, Ui.icon(m), x + 10, y + 9, Ui.colour(m));
             String title = m.name() + (question() ? " asks" : m.need().equals("BLOCKED") ? " is blocked" : " is carrying on");
-            g.text(font, title, x + 22 + Ui.badge(g, font, m.id(), x + 22, y + 9), y + 9, Ui.TEXT, false);
+            Ui.text(g, font, title, x + 22 + Ui.badge(g, font, m.id(), x + 22, y + 9), y + 9, Ui.TEXT);
             String place = total > 1 ? position + " of " + total + " waiting" : "";
-            g.text(font, place, x + w - 10 - font.width(place), y + 9, Ui.FAINT, false);
+            Ui.text(g, font, place, x + w - 10 - Ui.width(font, place), y + 9, Ui.FAINT);
             String context = (m.taskTitle().isBlank() ? m.taskId() : m.taskTitle());
-            g.text(font, Ui.clip(font, (context.isBlank() ? "" : "on: " + context + "   ") + (m.live() ? "" : "last heard " + dev.blockagentspaces.team.Freshness.ago(m.ageSeconds() + (long) ClientTeam.staleSeconds())), w - 20), x + 10, y + 21, Ui.FAINT, false);
+            Ui.text(g, font, Ui.clip(font, (context.isBlank() ? "" : "on: " + context + "   ") + (m.live() ? "" : "last heard " + dev.blockagentspaces.team.Freshness.ago(m.ageSeconds() + (long) ClientTeam.staleSeconds())), w - 20), x + 10, y + 21, Ui.FAINT);
             String body = !sent.isEmpty() ? sent : m.needsYou() ? m.needText() : "Nothing is waiting on you here any more.";
             Ui.wrapped(g, font, body.isBlank() ? "(the agent gave no details)" : body, x + 10, y + 34, w - 20, sent.isEmpty() ? Ui.TEXT : Ui.GREEN, promptLines());
         }
@@ -95,6 +93,7 @@ final class AttentionScreen extends Screen {
         hx = Ui.key(g, font, "Tab", "Next", hx, hy);
         Ui.key(g, font, "Esc", "Later", hx, hy);
         super.extractRenderState(g, mx, my, delta);
+        settle(g);
     }
 
     @Override public boolean keyPressed(KeyEvent event) {

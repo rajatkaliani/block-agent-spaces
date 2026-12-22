@@ -21,7 +21,7 @@ import net.minecraft.network.chat.Component;
  * an outgoing note, and an adapter reply is shown as a separate incoming note. The
  * notebook never turns a player's own outbox entry into a fake agent response.</p>
  */
-final class ConversationScreen extends Screen {
+final class ConversationScreen extends UiScreen {
     private static ConversationScreen active;
     private static final int MAX_MESSAGE_LENGTH = 400;
     private static final Pattern TICKET_REQUEST = Pattern.compile("^codex:\\s*([a-z][a-z0-9-]{0,63})\\s*\\|\\s*(.*)$", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
@@ -73,9 +73,8 @@ final class ConversationScreen extends Screen {
         int focusWidth = 82;
         int draftWidth = Math.max(80, panelWidth - sendWidth - focusWidth - 28);
 
-        draft = new EditBox(font, panelX + 8, composeY, draftWidth, 20, Component.literal("Message " + safe(context.name())));
+        draft = Ui.field(font, panelX + 8, composeY + 1, draftWidth, 18, "Write a note to " + safe(context.name()) + "…");
         draft.setMaxLength(MAX_MESSAGE_LENGTH);
-        draft.setHint(Component.literal("Write a note to " + safe(context.name()) + "…"));
         draft.setValue(existingDraft);
         draft.setEditable(!sending);
         draft.setResponder(value -> {
@@ -85,29 +84,22 @@ final class ConversationScreen extends Screen {
         });
         addRenderableWidget(draft);
 
-        sendButton = addRenderableWidget(Button.builder(Component.literal("Send"), button -> send())
-                .bounds(panelX + panelWidth - sendWidth - 8, composeY, sendWidth, 20)
-                .build());
+        sendButton = addRenderableWidget(new FlatButton(panelX + panelWidth - sendWidth - 8, composeY, sendWidth, 20, "Send", button -> send()));
         sendButton.active = !sending && !existingDraft.trim().isEmpty();
-        graphButton = addRenderableWidget(Button.builder(Component.literal("Graph"), button -> ClientPlayNetworking.send(new GraphPayloads.Request("")))
-                .bounds(panelX + panelWidth - sendWidth - focusWidth - 12, composeY, focusWidth, 20)
-                .build());
+        graphButton = addRenderableWidget(new FlatButton(panelX + panelWidth - sendWidth - focusWidth - 12, composeY, focusWidth, 20, "Graph", button -> ClientPlayNetworking.send(new GraphPayloads.Request(""))));
         graphButton.active = true;
         if (isGoat()) {
-            ticketButton = addRenderableWidget(Button.builder(Component.literal("Request ticket"), button -> requestTicket())
-                .bounds(panelX + panelWidth - 116, 18, 106, 18).build());
+            ticketButton = addRenderableWidget(new FlatButton(panelX + panelWidth - 116, 18, 106, 18, "Request ticket", button -> requestTicket()));
             ticketButton.active = !sending && !existingDraft.trim().isEmpty();
-            inspectButton = addRenderableWidget(Button.builder(Component.literal("Inspect ticket"), button -> requestInspection())
-                .bounds(panelX + panelWidth - 116, 115, 106, 18).build());
+            inspectButton = addRenderableWidget(new FlatButton(panelX + panelWidth - 116, 115, 106, 18, "Inspect ticket", button -> requestInspection()));
             inspectButton.active = !sending && validTicket(context.ticket());
-            statusButton = addRenderableWidget(Button.builder(Component.literal("Status"), button -> requestStatus())
-                .bounds(panelX + panelWidth - 184, 115, 64, 18).build());
+            statusButton = addRenderableWidget(new FlatButton(panelX + panelWidth - 184, 115, 64, 18, "Status", button -> requestStatus()));
             statusButton.active = !sending;
         } else {
-            addRenderableWidget(Button.builder(Component.literal("Ask Goat"), button -> {
+            addRenderableWidget(new FlatButton(panelX + panelWidth - 116, 18, 106, 18, "Ask Goat", button -> {
                 deliveryStatus = "Opening Goat's notebook…";
                 ClientPlayNetworking.send(new GraphPayloads.OpenAgent("goat"));
-            }).bounds(panelX + panelWidth - 116, 18, 106, 18).build());
+            }));
         }
         setInitialFocus(draft);
     }
@@ -123,13 +115,11 @@ final class ConversationScreen extends Screen {
         int composeY = Math.max(138, height - 48);
         int transcriptY = panelY + 102;
 
-        // A dark "open book" page with restrained cards keeps the world visible behind it.
-        graphics.fill(panelX, panelY, panelX + panelWidth, panelBottom, 0xEE171A20);
-        graphics.outline(panelX, panelY, panelX + panelWidth, panelBottom, 0xFF938469);
-        graphics.fill(panelX + 6, panelY + 28, panelX + panelWidth - 6, panelY + 94, 0xCC252C35);
-        graphics.outline(panelX + 6, panelY + 28, panelX + panelWidth - 6, panelY + 94, 0xFF4D5B6B);
-        graphics.fill(panelX + 6, transcriptY, panelX + panelWidth - 6, composeY - 8, 0xA812151A);
-        graphics.outline(panelX + 6, transcriptY, panelX + panelWidth - 6, composeY - 8, 0xFF39424D);
+        // One floating sheet, with the agent's facts and the conversation set into it.
+        Ui.panel(graphics, panelX, panelY, panelWidth, panelBottom - panelY);
+        Ui.well(graphics, panelX + 6, panelY + 28, panelWidth - 12, 66);
+        Ui.well(graphics, panelX + 6, transcriptY, panelWidth - 12, composeY - 8 - transcriptY);
+        Ui.fieldBack(graphics, draft);
     }
 
     @Override
@@ -141,7 +131,7 @@ final class ConversationScreen extends Screen {
 
         String name = safe(context.name());
         boolean goat = isGoat();
-        graphics.text(font, Component.literal(clipped(name + (goat ? "  • LEAD AGENT" : "  • WORKSPACE AGENT"), panelWidth - 128)), panelX + 10, panelY + 10, goat ? 0xFFF6CE72 : 0xFFE4E9F0, true);
+        Ui.text(graphics, font, clipped(name + (goat ? "  • LEAD AGENT" : "  • WORKSPACE AGENT"), panelWidth - 128), panelX + 10, panelY + 10, goat ? 0xFFF6CE72 : 0xFFE4E9F0);
         int columnWidth = Math.max(95, panelWidth / 2 - 18);
         drawField(graphics, "State: " + context.state(), panelX + 10, panelY + 34, columnWidth, stateColor(context.state()), mouseX, mouseY);
         drawField(graphics, "Task: " + context.task(), panelX + 10, panelY + 47, columnWidth, 0xFFD7DFE8, mouseX, mouseY);
@@ -154,7 +144,7 @@ final class ConversationScreen extends Screen {
         drawField(graphics, "Acceptance: " + context.acceptance(), rightX, panelY + 62, columnWidth, acceptanceColor(context.acceptance()), mouseX, mouseY);
         drawField(graphics, context.detail(), rightX, panelY + 75, columnWidth, 0xFFBAC2CB, mouseX, mouseY);
 
-        graphics.text(font, Component.literal(goat ? "Chat" : "Conversation"), panelX + 10, panelY + 106, 0xFFB8C7D9, true);
+        Ui.text(graphics, font, goat ? "Chat" : "Conversation", panelX + 10, panelY + 106, 0xFFB8C7D9);
         drawMessages(graphics, panelX + 12, panelY + 120, panelWidth - 24, composeY - (panelY + 128));
         drawField(graphics, deliveryStatus, panelX + 10, composeY + 25, panelWidth - 20, 0xFF94A1AF, mouseX, mouseY);
 
@@ -274,28 +264,25 @@ final class ConversationScreen extends Screen {
 
     private void drawMessages(GuiGraphicsExtractor graphics, int x, int y, int availableWidth, int availableHeight) {
         if (messages.isEmpty()) {
-            graphics.text(font, Component.literal("No messages yet. Send a concise update or question."), x, y, 0xFF8C98A5, false);
+            Ui.text(graphics, font, "No messages yet. Send a concise update or question.", x, y, 0xFF8C98A5);
             return;
         }
         int cardWidth = Math.max(92, (availableWidth * 3) / 4);
         int totalHeight = 0;
-        for (NotebookMessage message : messages) totalHeight += 16 + 10 * font.split(Component.literal(message.body), cardWidth - 8).size();
+        for (NotebookMessage message : messages) totalHeight += 16 + 10 * Ui.split(font, message.body, cardWidth - 12).size();
         maxTranscriptScroll = Math.max(0, totalHeight - Math.max(1, availableHeight));
         transcriptScroll = Math.min(transcriptScroll, maxTranscriptScroll);
         int cursorY = y - maxTranscriptScroll + transcriptScroll;
         graphics.enableScissor(x - 2, y - 3, x + availableWidth + 2, y + Math.max(1, availableHeight));
         for (NotebookMessage message : messages) {
-            var lines = font.split(Component.literal(message.body), cardWidth - 8);
+            var lines = Ui.split(font, message.body, cardWidth - 12);
             int cardHeight = 12 + 10 * lines.size();
             int cardX = message.outgoing ? x + availableWidth - cardWidth : x;
-            int fill = message.outgoing ? 0xCC173D35 : 0xCC28313D;
-            int border = message.outgoing ? 0xFF4FAF86 : 0xFF617791;
-            graphics.fill(cardX, cursorY - 2, cardX + cardWidth, cursorY + cardHeight, fill);
-            graphics.outline(cardX, cursorY - 2, cardX + cardWidth, cursorY + cardHeight, border);
+            Ui.card(graphics, cardX, cursorY - 3, cardWidth, cardHeight + 4, message.outgoing ? 0x4040C79A : 0x1CFFFFFF);
             String label = message.outgoing ? "You • sent" : message.sender + " • incoming";
-            graphics.text(font, Component.literal(clipped(label, cardWidth - 8)), cardX + 4, cursorY, message.outgoing ? 0xFF9BDAAE : 0xFFE0E7EF, false);
+            Ui.text(graphics, font, clipped(label, cardWidth - 8), cardX + 6, cursorY, message.outgoing ? 0xFF9BDAAE : 0xFFE0E7EF);
             int lineY = cursorY + 10;
-            for (var line : lines) { graphics.text(font, line, cardX + 4, lineY, message.outgoing ? 0xFFD3F1DF : 0xFFE0E7EF, false); lineY += 10; }
+            for (var line : lines) { Ui.text(graphics, font, line, cardX + 6, lineY, message.outgoing ? 0xFFD3F1DF : 0xFFE0E7EF); lineY += 10; }
             cursorY += cardHeight + 4;
         }
         graphics.disableScissor();
@@ -356,13 +343,12 @@ final class ConversationScreen extends Screen {
 
     private String clipped(String value, int pixelWidth) {
         String plain = safe(value).replaceAll("\\s+", " ").trim();
-        if (font.width(plain) <= pixelWidth) return plain;
-        return font.plainSubstrByWidth(plain, Math.max(1, pixelWidth - font.width("…"))) + "…";
+        return Ui.clip(font, plain, pixelWidth);
     }
 
     private void drawField(GuiGraphicsExtractor graphics, String value, int x, int y, int width, int color, int mouseX, int mouseY) {
         String visible = clipped(value, width);
-        graphics.text(font, Component.literal(visible), x, y, color, false);
+        Ui.text(graphics, font, visible, x, y, color);
         if (visible.endsWith("…") && mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + 11)
             graphics.setTooltipForNextFrame(Component.literal(safe(value)), mouseX, mouseY);
     }
