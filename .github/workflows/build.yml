@@ -18,7 +18,7 @@ jobs:
       # Maven Central occasionally rate-limits shared runners; one retry is enough to ride it out.
       - run: ./gradlew build || (sleep 45 && ./gradlew build)
       - name: Print API signatures requested in tools/ci/api-classes.txt
-        if: hashFiles('tools/ci/api-classes.txt') != ''
+        if: always() && hashFiles('tools/ci/api-classes.txt') != ''
         run: bash tools/ci/print-api.sh
 
   # Opens the real client under a virtual display and photographs the built workspace.
