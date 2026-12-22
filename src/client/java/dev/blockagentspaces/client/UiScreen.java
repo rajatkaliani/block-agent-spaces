@@ -1,0 +1,41 @@
+package dev.blockagentspaces.client;
+
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+
+/**
+ * What every screen of ours shares: the world blurred and dimmed behind it, and a short settle as it opens,
+ * so a screen arrives rather than appears. Nothing here changes what a screen says or does.
+ */
+abstract class UiScreen extends Screen {
+    private final long opened = System.nanoTime();
+
+    protected UiScreen(Component title) { super(title); }
+
+    protected float arrived() { return Ui.ease(opened, 170f); }
+
+    @Override public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float delta) {
+        super.extractBackground(g, mx, my, delta);
+        g.fill(0, 0, width, height, Ui.alpha(backdrop(), arrived()));
+    }
+
+    /** The veil over the blurred world; a full-screen view asks for a darker one. */
+    protected int backdrop() { return Ui.DIMMER; }
+
+    /** Call before drawing: while the screen is arriving, everything drawn until {@link #settle} rises into place. */
+    protected void arrive(GuiGraphicsExtractor g) {
+        float e = arrived();
+        g.pose().pushMatrix();
+        if (e < 1f) {
+            float scale = 0.965f + 0.035f * e;
+            g.pose().translate(width / 2f, height / 2f + (1f - e) * 8f);
+            g.pose().scale(scale, scale);
+            g.pose().translate(-width / 2f, -height / 2f);
+        }
+    }
+
+    protected void settle(GuiGraphicsExtractor g) { g.pose().popMatrix(); }
+
+    @Override public boolean isPauseScreen() { return false; }
+}

@@ -14,3 +14,4 @@ net.minecraft.world.entity.Display$TextDisplay
 find:assets/minecraft/textures/gui/sprites/widget/button.*
 cat:minecraft.*client.*\.jar!assets/minecraft/textures/gui/sprites/widget/button.png.mcmeta
 cat:minecraft.*client.*\.jar!assets/minecraft/font/default.json
+net.minecraft.client.gui.components.EditBox$TextFormatter
