@@ -13,7 +13,7 @@ import net.minecraft.server.level.ServerPlayer;
 import dev.blockagentspaces.world.WorkspaceBuilder;
 import dev.blockagentspaces.service.AgentCommunicationService;
 import dev.blockagentspaces.ui.AgentDashboard;
-import dev.blockagentspaces.graph.GraphSnapshot;
+import dev.blockagentspaces.network.GraphPayloads;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 
 /** Small command surface for onboarding and server-side maintenance; agents are normally clicked in-world. */
@@ -96,7 +96,7 @@ public final class BlockAgentsCommands {
     }
     private static int graph(CommandSourceStack source, WorldState state) {
         try {
-            ServerPlayNetworking.send(source.getPlayerOrException(), GraphSnapshot.from(state, ""));
+            ServerPlayNetworking.send(source.getPlayerOrException(), GraphPayloads.Open.from(state, ""));
             return Command.SINGLE_SUCCESS;
         } catch (Exception notAPlayer) {
             tell(source, "Knowledge graph: " + state.nodes().size() + " nodes and " + state.edges().size() + " relationships. Open it in a player client.");

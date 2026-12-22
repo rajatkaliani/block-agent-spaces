@@ -8,7 +8,6 @@ import dev.blockagentspaces.service.WorkspaceAutoRefresher;
 import dev.blockagentspaces.service.RuntimeStatePersistence;
 import dev.blockagentspaces.network.ConversationPayloads;
 import dev.blockagentspaces.network.GraphPayloads;
-import dev.blockagentspaces.graph.GraphSnapshot;
 import dev.blockagentspaces.world.WorkspaceBuilder;
 import dev.blockagentspaces.world.ObservatoryBlocks;
 import dev.blockagentspaces.network.TeamPayloads;
@@ -79,9 +78,9 @@ public final class BlockAgentSpacesMod implements ModInitializer {
             if (workspaceBuilder.clearInstallationFocus(context.player())) autoRefresher.requestReconciliation();
         });
         ServerPlayNetworking.registerGlobalReceiver(GraphPayloads.Request.TYPE, (payload, context) ->
-            ServerPlayNetworking.send(context.player(), GraphSnapshot.from(worldState, payload.selected())));
+            ServerPlayNetworking.send(context.player(), GraphPayloads.Open.from(worldState, payload.selected())));
         ServerPlayNetworking.registerGlobalReceiver(GraphPayloads.Refresh.TYPE, (payload, context) ->
-            ServerPlayNetworking.send(context.player(), new GraphPayloads.Update(GraphSnapshot.from(worldState, payload.selected()))));
+            ServerPlayNetworking.send(context.player(), GraphPayloads.Update.from(worldState, payload.signature())));
         ServerPlayNetworking.registerGlobalReceiver(GraphPayloads.OpenAgent.TYPE, (payload, context) -> {
             AgentCommunicationService communication = new AgentCommunicationService(worldState);
             communication.findAgent(payload.agentId()).ifPresent(agent -> AgentInteractionHandler.openNotebook(context.player(), communication, agent));

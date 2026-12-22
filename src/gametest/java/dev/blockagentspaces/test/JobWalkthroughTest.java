@@ -1,6 +1,7 @@
 package dev.blockagentspaces.test;
 
 import dev.blockagentspaces.bridge.LocalBridge;
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.blockagentspaces.client.BlockAgentSpacesClient;
 import dev.blockagentspaces.network.GraphPayloads;
 import dev.blockagentspaces.network.TeamPayloads;
@@ -21,7 +22,6 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 @SuppressWarnings("UnstableApiUsage")
 public final class JobWalkthroughTest implements FabricClientGameTest {
     private static final String[] STATES = {"working", "blocked", "reviewing", "complete", "idle"};
-    private static final String[] TYPES = {"file", "ticket", "note", "review", "workspace", "history"};
     private final HttpClient http = HttpClient.newHttpClient();
 
     @Override
@@ -64,7 +64,19 @@ public final class JobWalkthroughTest implements FabricClientGameTest {
             air(context, world, "7-messy-overview", 0, 15, 21, 180, 38);
             ground(context, world, "7-messy-board", 0, 1, -3, 180, -16);
             ground(context, world, "7-messy-graph", 0, 1, 12, 180, -4, () -> context.runOnClient(client -> ClientPlayNetworking.send(new GraphPayloads.Request(""))));
-            ground(context, world, "7-messy-graph-focused", 0, 1, 12, 180, -4, () -> context.runOnClient(client -> ClientPlayNetworking.send(new GraphPayloads.Request("node-7"))));
+            // Asked with the keyboard alone: type a word, step down the matches, step into one.
+            ground(context, world, "7-messy-graph-search", 0, 1, 12, 180, -4, () -> {
+                context.runOnClient(client -> ClientPlayNetworking.send(new GraphPayloads.Request("")));
+                context.waitTicks(15);
+                context.getInput().typeChars("token");
+                context.getInput().pressKey(InputConstants.KEY_DOWN);
+            });
+            ground(context, world, "7-messy-graph-focused", 0, 1, 12, 180, -4, () -> {
+                context.runOnClient(client -> ClientPlayNetworking.send(new GraphPayloads.Request("node-3")));
+                context.waitTicks(15);
+                context.getInput().pressKey(InputConstants.KEY_DOWN);
+            });
+            ground(context, world, "7-messy-graph-ticket", 0, 1, 12, 180, -4, () -> context.runOnClient(client -> ClientPlayNetworking.send(new GraphPayloads.Request("M-103"))));
 
             // A player builds on the deck; the room must keep updating around it and leave it alone.
             server.runCommand("execute at @e[tag=walkthrough_origin,limit=1] run setblock ~1 ~ ~10 minecraft:crafting_table");
@@ -145,12 +157,17 @@ public final class JobWalkthroughTest implements FabricClientGameTest {
     /** Twenty agents, sixty tickets and three hundred graph nodes. */
     private void messyProject() {
         post("/v1/runner", "{\"id\":\"runner\",\"repo\":\"my-app\",\"checks\":{\"git\":\"ok: 2.45\",\"claude\":\"ok: signed in\",\"codex\":\"missing: run codex login\"}}");
+        // 240 files in nine folders, a dozen of them imported from everywhere, and a node for each ticket.
+        String[] folders = {"src/auth", "src/api", "src/ui", "src/db", "src/billing", "src/search", "tests/auth", "tests/api", "docs"};
+        String[] names = {"Session", "Token", "Router", "Cache", "Query", "Form", "Invoice", "Index", "Mapper", "Client"};
         StringBuilder batch = new StringBuilder("{\"nodes\":[");
-        for (int i = 0; i < 300; i++) batch.append(i == 0 ? "" : ",").append("{\"id\":\"node-").append(i).append("\",\"label\":\"src/module").append(i % 23).append("/Component").append(i)
-            .append(".java\",\"type\":\"").append(TYPES[i % TYPES.length]).append("\"}");
+        for (int i = 0; i < 240; i++) batch.append(i == 0 ? "" : ",").append("{\"id\":\"node-").append(i).append("\",\"label\":\"").append(folders[i % folders.length]).append('/')
+            .append(names[i % names.length]).append(i).append(".java\",\"type\":\"file\"}");
+        for (int i = 0; i < 60; i++) batch.append(",{\"id\":\"M-").append(100 + i).append("\",\"label\":\"M-").append(100 + i).append(" Ticket ").append(i).append("\",\"type\":\"ticket\"}");
         batch.append("],\"edges\":[");
-        for (int i = 1; i < 300; i++) batch.append(i == 1 ? "" : ",").append("{\"id\":\"edge-").append(i).append("\",\"sourceId\":\"node-").append(i).append("\",\"targetId\":\"node-")
-            .append(i < 24 ? 0 : i % 23 + 1).append("\",\"relationship\":\"depends_on\"}");
+        for (int i = 12; i < 240; i++) batch.append(i == 12 ? "" : ",").append("{\"id\":\"hub-").append(i).append("\",\"sourceId\":\"node-").append(i).append("\",\"targetId\":\"node-").append(i % 12)
+            .append("\",\"relationship\":\"imports\"},{\"id\":\"dep-").append(i).append("\",\"sourceId\":\"node-").append(i).append("\",\"targetId\":\"node-").append((i * 7 + 3) % 240).append("\",\"relationship\":\"imports\"}");
+        for (int i = 0; i < 60; i++) batch.append(",{\"id\":\"touch-").append(i).append("\",\"sourceId\":\"M-").append(100 + i).append("\",\"targetId\":\"node-").append(i * 4 % 240).append("\",\"relationship\":\"touches\"}");
         post("/v1/graph/batch", batch.append("]}").toString());
         String[] statuses = {"open", "in_progress", "blocked", "in_review", "accepted"};
         for (int i = 0; i < 60; i++) post("/v1/tasks", "{\"id\":\"M-" + (100 + i) + "\",\"title\":\"Ticket " + i + " with a fairly long title\",\"status\":\"" + statuses[i % statuses.length] + "\"}");

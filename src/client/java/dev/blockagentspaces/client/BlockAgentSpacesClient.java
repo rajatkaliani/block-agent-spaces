@@ -45,7 +45,7 @@ public final class BlockAgentSpacesClient implements ClientModInitializer {
         });
         ClientPlayNetworking.registerGlobalReceiver(ConversationPayloads.Update.TYPE, (payload, context) -> {
             ConversationScreen screen = ConversationScreen.active();
-            if (screen != null && screen.displays(payload.snapshot().agentId())) screen.update(payload.snapshot());
+            if (screen != null && screen.displays(payload.snapshot().agentId())) screen.update(payload);
         });
         ClientPlayNetworking.registerGlobalReceiver(ConversationPayloads.SendResult.TYPE, (payload, context) -> {
             ConversationScreen screen = ConversationScreen.active();
@@ -54,7 +54,7 @@ public final class BlockAgentSpacesClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(GraphPayloads.Open.TYPE, (payload, context) -> context.client().setScreenAndShow(new GraphScreen(payload, ConversationScreen.active())));
         ClientPlayNetworking.registerGlobalReceiver(GraphPayloads.Update.TYPE, (payload, context) -> {
             GraphScreen screen = GraphScreen.active();
-            if (screen != null) screen.update(payload.snapshot());
+            if (screen != null) screen.update(payload);
         });
     }
 
