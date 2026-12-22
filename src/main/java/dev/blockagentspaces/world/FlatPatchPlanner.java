@@ -7,9 +7,9 @@ package dev.blockagentspaces.world;
  * client. The game-facing adapter supplies the height, ground safety, and clearance checks.</p>
  */
 public final class FlatPatchPlanner {
-    public static final int WIDTH = 31;
-    public static final int DEPTH = 11;
-    public static final int CLEARANCE_HEIGHT = 6;
+    public static final int WIDTH = 41;
+    public static final int DEPTH = 31;
+    public static final int CLEARANCE_HEIGHT = 8;
     public static final int HALF_WIDTH = WIDTH / 2;
     public static final int HALF_DEPTH = DEPTH / 2;
 

@@ -14,9 +14,9 @@ class FlatPatchPlannerTest {
         FlatPatchPlanner.Result result = FlatPatchPlanner.plan(surface, 100, -40);
 
         assertTrue(result.isSuitable());
-        assertEquals(85, result.site().minX());
+        assertEquals(80, result.site().minX());
         assertEquals(73, result.site().buildY());
-        assertEquals(-45, result.site().minZ());
+        assertEquals(-55, result.site().minZ());
     }
 
     @Test void explainsWhenThePatchIsNotLevel() {
