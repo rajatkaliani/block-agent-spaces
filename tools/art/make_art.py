@@ -9,6 +9,7 @@ night-blue stone, brass trim, cream figures, and one shape per agent state.
 Needs Pillow; sounds also need ffmpeg (skipped with a note when it is missing).
 """
 import json
+import math
 import os
 import random
 import shutil
@@ -196,6 +197,28 @@ def ui_assets():
         base = Image.new("L", (size, size), 0)
         ImageDraw.Draw(base).rounded_rectangle([margin, margin + 2 * scale, size - margin - 1, size - margin - 1 + 2 * scale], radius=r, fill=150)
         sprite(f"shadow_{scale}", base.filter(ImageFilter.GaussianBlur(5 * scale)), margin + r + 1, colour=(0, 0, 0))
+
+    # Marks for the drawn graph: stars, their glow, rings, diamonds and the thread between them. They are drawn much
+    # smaller than they are stored, so each has a wide soft edge; that is what keeps a slanted line or a small star smooth.
+    def mark(name, alpha_at, size=48):
+        image = Image.new("L", (size, size), 0)
+        px = image.load()
+        half = (size - 1) / 2
+        for yy in range(size):
+            for xx in range(size):
+                px[xx, yy] = int(255 * max(0.0, min(1.0, alpha_at((xx - half) / half, (yy - half) / half))))
+        out = Image.new("RGBA", (size, size), (255, 255, 255, 0))
+        out.putalpha(image)
+        out.save(os.path.join(sprites, name + ".png"))
+
+    def soft(distance, radius, edge):
+        return (radius - distance) / edge
+
+    mark("star", lambda x, y: soft(math.hypot(x, y), 0.92, 0.42))
+    mark("glow", lambda x, y: 0.55 * max(0.0, 1.0 - math.hypot(x, y)) ** 2)
+    mark("ring", lambda x, y: min(soft(math.hypot(x, y), 0.94, 0.26), soft(-math.hypot(x, y), -0.5, 0.26)))
+    mark("diamond", lambda x, y: soft(abs(x) + abs(y), 0.94, 0.42))
+    mark("thread", lambda x, y: 1.0 - abs(y) ** 1.5, size=16)
 
     # Icons for the interface's own font: twice the pixel icons' size and smooth.
     names = list(ICONS)

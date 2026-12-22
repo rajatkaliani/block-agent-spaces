@@ -198,6 +198,34 @@ final class Ui {
         return w;
     }
 
+    // ------------------------------------------------------------------ marks for the drawn graph
+
+    static final Identifier STAR = Identifier.fromNamespaceAndPath("block_agent_spaces", "ui/star"), GLOW = Identifier.fromNamespaceAndPath("block_agent_spaces", "ui/glow"),
+        RING = Identifier.fromNamespaceAndPath("block_agent_spaces", "ui/ring"), DIAMOND = Identifier.fromNamespaceAndPath("block_agent_spaces", "ui/diamond"),
+        THREAD = Identifier.fromNamespaceAndPath("block_agent_spaces", "ui/thread");
+
+    /** A soft-edged mark (star, glow, ring, diamond) centred on a point, at any size. */
+    static void spot(GuiGraphicsExtractor g, Identifier sprite, float cx, float cy, float radius, int colour) {
+        g.pose().pushMatrix();
+        g.pose().translate(cx - radius, cy - radius);
+        g.pose().scale(radius / 24f, radius / 24f);
+        g.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, 0, 0, 48, 48, colour);
+        g.pose().popMatrix();
+    }
+
+    /** A smooth line between two points at any angle. */
+    static void thread(GuiGraphicsExtractor g, float x1, float y1, float x2, float y2, float thickness, int colour) {
+        float dx = x2 - x1, dy = y2 - y1, length = (float) Math.sqrt(dx * dx + dy * dy);
+        if (length < 0.5f) return;
+        g.pose().pushMatrix();
+        g.pose().translate(x1, y1);
+        g.pose().rotate((float) Math.atan2(dy, dx));
+        g.pose().translate(0f, -thickness / 2f);
+        g.pose().scale(length / 16f, thickness / 16f);
+        g.blitSprite(RenderPipelines.GUI_TEXTURED, THREAD, 0, 0, 16, 16, colour);
+        g.pose().popMatrix();
+    }
+
     // ------------------------------------------------------------------ fields
 
     /** A text field without the game's box around it; draw {@link #fieldBack} behind it. Bounds are the whole field's. */
