@@ -27,7 +27,8 @@ public final class TeamPayloads {
     public record Check(String name, String result) { }
 
     public record Status(String sourceKind, String sourceLine, List<Member> members, List<Notice> notices,
-                         boolean runnerSeen, String repo, List<Check> checks, String bridgeMode, int bridgePort) implements CustomPacketPayload {
+                         boolean runnerSeen, String repo, List<Check> checks, String bridgeMode, int bridgePort,
+                         String repoPath, String worktrees, String repoWeb) implements CustomPacketPayload {
         public static final Type<Status> TYPE = new Type<>(id("team_status"));
         public static final StreamCodec<RegistryFriendlyByteBuf, Status> CODEC = StreamCodec.of((buf, p) -> {
             put(buf, p.sourceKind, 32); put(buf, p.sourceLine, 128);
@@ -44,6 +45,7 @@ public final class TeamPayloads {
             buf.writeVarInt(Math.min(MAX_CHECKS, p.checks.size()));
             for (Check c : p.checks.subList(0, Math.min(MAX_CHECKS, p.checks.size()))) { put(buf, c.name, 64); put(buf, c.result, 256); }
             put(buf, p.bridgeMode, 32); buf.writeVarInt(p.bridgePort);
+            put(buf, p.repoPath, 1024); put(buf, p.worktrees, 1024); put(buf, p.repoWeb, 256);
         }, buf -> {
             String kind = buf.readUtf(32), line = buf.readUtf(128);
             int count = bounded(buf.readVarInt(), MAX_MEMBERS);
@@ -58,7 +60,8 @@ public final class TeamPayloads {
             count = bounded(buf.readVarInt(), MAX_CHECKS);
             List<Check> checks = new ArrayList<>(count);
             for (int i = 0; i < count; i++) checks.add(new Check(buf.readUtf(64), buf.readUtf(256)));
-            return new Status(kind, line, List.copyOf(members), List.copyOf(notices), runnerSeen, repo, List.copyOf(checks), buf.readUtf(32), buf.readVarInt());
+            return new Status(kind, line, List.copyOf(members), List.copyOf(notices), runnerSeen, repo, List.copyOf(checks), buf.readUtf(32), buf.readVarInt(),
+                buf.readUtf(1024), buf.readUtf(1024), buf.readUtf(256));
         });
         @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }

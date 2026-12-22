@@ -83,7 +83,14 @@ public final class TeamBroadcaster {
         List<TeamPayloads.Notice> notices = desk.notices(now).stream().map(notice -> new TeamPayloads.Notice(notice.id(), notice.kind(), notice.text())).toList();
         List<TeamPayloads.Check> checks = state.runner().map(runner -> runner.checks().entrySet().stream().map(entry -> new TeamPayloads.Check(entry.getKey(), entry.getValue())).toList()).orElse(List.of());
         return new TeamPayloads.Status(view.source().kind().name(), view.source().line(), members, notices, state.runner().isPresent(),
-            state.runner().map(runner -> runner.repo()).orElse(""), checks, bridge.mutationMode(), bridge.port());
+            state.runner().map(runner -> runner.repo()).orElse(""), checks, bridge.mutationMode(), bridge.port(),
+            state.runner().map(runner -> whole(runner.path(), 1024)).orElse(""), state.runner().map(runner -> whole(runner.worktrees(), 1024)).orElse(""),
+            state.runner().map(runner -> whole(runner.web(), 256)).orElse(""));
+    }
+
+    /** A place cut short would be a different place, so one that does not fit is not sent at all. */
+    private static String whole(String value, int max) {
+        return value.length() <= max ? value : "";
     }
 
     private TeamPayloads.RunDetail runDetail(String agentId) {

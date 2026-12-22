@@ -181,7 +181,8 @@ public final class LocalBridge {
     private void runner(HttpExchange x) throws IOException {
         if (get(x, runnerJson())) return;
         Map<String, Object> b = mutationBody(x);
-        state.heardFromRunner(new RunnerStatus(Json.optionalString(b, "id", 64), Json.optionalString(b, "repo", MAX_LABEL_LENGTH), Json.optionalStringMap(b, "checks", 16, MAX_LABEL_LENGTH), Instant.now()));
+        state.heardFromRunner(new RunnerStatus(Json.optionalString(b, "id", 64), Json.optionalString(b, "repo", MAX_LABEL_LENGTH), Json.optionalStringMap(b, "checks", 16, MAX_LABEL_LENGTH), Instant.now(),
+            Json.optionalString(b, "path", 1024), Json.optionalString(b, "worktrees", 1024), Json.optionalString(b, "web", MAX_LABEL_LENGTH)));
         notifyExternalUpdate();
         accepted(x);
     }

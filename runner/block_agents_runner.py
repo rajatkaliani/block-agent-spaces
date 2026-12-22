@@ -165,6 +165,12 @@ def git(cwd: Path, *arguments: str, check: bool = True) -> str:
     return result.stdout.strip()
 
 
+def web_address_of(remote: str) -> str:
+    """Turns git@host:owner/name.git or https://host/owner/name.git into https://host/owner/name. Anything else is ""."""
+    match = re.fullmatch(r"(?:git@|ssh://git@|https://(?:[^@/]+@)?)([A-Za-z0-9.-]+)[:/]([\w.-]+)/([\w.-]+?)(?:\.git)?/?", remote.strip())
+    return f"https://{match.group(1)}/{match.group(2)}/{match.group(3)}" if match else ""
+
+
 def slug(text: str, limit: int = 32) -> str:
     cleaned = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
     return (cleaned[:limit].strip("-")) or "work"
@@ -174,6 +180,10 @@ class Repo:
     def __init__(self, root: Path, worktrees: Path | None = None):
         self.root = root.resolve()
         self.worktrees = (worktrees or self.root.parent / (self.root.name + "-agents")).resolve()
+
+    def web_address(self) -> str:
+        """Where this repository lives on the web, as https://host/owner/name, or "" when origin is not that shape."""
+        return web_address_of(git(self.root, "remote", "get-url", "origin", check=False))
 
     def is_repo(self) -> bool:
         return subprocess.run(["git", "rev-parse", "--git-dir"], cwd=self.root, capture_output=True).returncode == 0
@@ -517,7 +527,9 @@ class Runner(Host):
         return checks
 
     def heartbeat(self) -> None:
-        self.bridge.post("/v1/runner", {"id": "runner", "repo": self.repo.root.name, "checks": self.checks()})
+        # The folders and web address let the game turn a file or a branch into something you can click.
+        self.bridge.post("/v1/runner", {"id": "runner", "repo": self.repo.root.name, "path": str(self.repo.root), "worktrees": str(self.repo.worktrees),
+                                        "web": self.repo.web_address() if self.repo.is_repo() else "", "checks": self.checks()})
 
     def publish_agent(self, record: AgentRecord, state: str, detail: str, task_id: str = "") -> None:
         self.bridge.post("/v1/agents", {"id": record.id, "displayName": record.name, "state": state, "provider": record.provider, "role": "developer",
@@ -882,6 +894,13 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual("main", git(self.root, "branch", "--show-current"), "your own checkout is never switched")
         self.assertEqual("import util\nprint('hi')\n", (self.root / "app.py").read_text(), "and never edited")
         self.assertEqual("", git(self.root, "branch", "--merged", "main", "--list", "agents/ada"), "the agent's work is not merged")
+
+    def test_the_repo_web_address_is_read_from_origin_or_left_empty(self) -> None:
+        self.assertEqual(web_address_of("git@github.com:acme/my-app.git"), "https://github.com/acme/my-app")
+        self.assertEqual(web_address_of("https://token@github.com/acme/my-app.git\n"), "https://github.com/acme/my-app")
+        self.assertEqual(web_address_of("https://gitlab.com/acme/my.app"), "https://gitlab.com/acme/my.app")
+        self.assertEqual(web_address_of("/srv/git/my-app.git"), "")
+        self.assertEqual(web_address_of(""), "")
 
     def test_failing_tests_are_reported_as_a_failed_run_not_hidden(self) -> None:
         runner = self.runner(self.edit, test_command="echo '2 failed, 5 passed'; false")
