@@ -60,8 +60,8 @@ class GraphIndexTest {
         GraphIndex index = index();
         List<GraphIndex.Near> near = index.near(1, 2);
         assertEquals("Ada is one step away", near.get(0).words(), "her ticket touches this file");
-        assertEquals("Bo was 2 steps away via src/web/views.py", near.get(1).words(), "last-known work is said in the past");
-        assertEquals("Ada is working on this", index.near(0, 2).getFirst().words());
+        assertEquals("Bo was 2 steps away via views.py", near.get(1).words(), "last-known work is said in the past");
+        assertEquals("Ada is on this", index.near(0, 2).getFirst().words());
         assertTrue(index.near(6, 2).isEmpty(), "nobody is near the README");
     }
 

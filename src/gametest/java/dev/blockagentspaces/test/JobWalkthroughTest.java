@@ -40,8 +40,7 @@ public final class JobWalkthroughTest implements FabricClientGameTest {
             world.getConnection().waitForChunksRender();
             context.takeScreenshot("1-first-start-example-data");
             // Job 6: a fresh install asks what to do next.
-            server.runCommand("execute as @p run blockagents setup");
-            context.waitTicks(10);
+            askSetup(context);
             context.takeScreenshot("1-setup-fresh-install");
 
             realTeam();
@@ -51,9 +50,15 @@ public final class JobWalkthroughTest implements FabricClientGameTest {
             ground(context, world, "2-east-wing", 6, 1, 0, 250, -14);
             ground(context, world, "2-lead-and-west", 3, 1, 7, 150, -12);
             ground(context, world, "2-ticket-board", 0, 1, -3, 180, -16);
+            // The same live team after dark: lamps and lanterns should carry the state on their own.
+            server.runCommand("time set midnight");
+            context.waitTicks(20);
+            ground(context, world, "2-team-at-night", 0, 1, 12, 180, -4);
+            ground(context, world, "2-east-wing-at-night", 6, 1, 0, 250, -14);
+            server.runCommand("time set noon");
+            context.waitTicks(20);
 
-            server.runCommand("execute as @p run blockagents setup");
-            context.waitTicks(10);
+            askSetup(context);
             context.takeScreenshot("2-setup-runner-connected");
 
             ground(context, world, "3-give-work", 0, 1, 12, 180, -4, () -> context.runOnClient(client -> BlockAgentSpacesClient.openGiveWork()));
@@ -119,6 +124,15 @@ public final class JobWalkthroughTest implements FabricClientGameTest {
 
     private static void ground(ClientGameTestContext context, TestSingleplayerContext world, String name, double x, double y, double z, float yaw, float pitch) {
         ground(context, world, name, x, y, z, yaw, pitch, null);
+    }
+
+    /** Types the setup command into chat as a player would, so its answer shows on their screen. */
+    private static void askSetup(ClientGameTestContext context) {
+        context.getInput().pressKey(options -> options.keyChat);
+        context.waitTicks(3);
+        context.getInput().typeChars("/blockagents setup");
+        context.getInput().pressKey(InputConstants.KEY_RETURN);
+        context.waitTicks(15);
     }
 
     /** Stands the player on the deck, optionally opens a screen, and photographs what they see with the status strip showing. */

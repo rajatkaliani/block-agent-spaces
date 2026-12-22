@@ -32,7 +32,8 @@ public final class GraphIndex {
         public String words() {
             String verb = worker.live() ? "is" : "was";
             return switch (steps) {
-                case 0 -> worker.name() + " " + verb + " working on this";
+                // "On this" and not "working on this": the agent may be blocked or finished, and its state is said beside it.
+                case 0 -> worker.name() + " " + verb + " on this";
                 case 1 -> worker.name() + " " + verb + " one step away";
                 default -> worker.name() + " " + verb + " " + steps + " steps away" + (via.isEmpty() ? "" : " via " + via);
             };
@@ -188,6 +189,12 @@ public final class GraphIndex {
         return new Reach(direct, total, false);
     }
 
+    /** A path's last part, which is what fits on one line. */
+    static String shortName(String label) {
+        String trimmed = label.replaceAll("/+$", "");
+        return trimmed.substring(trimmed.lastIndexOf('/') + 1);
+    }
+
     /** Agents whose work is on this node or within {@code maxSteps} links of it, nearest first. */
     public List<Near> near(int start, int maxSteps) {
         Map<String, Near> found = new LinkedHashMap<>();
@@ -200,7 +207,7 @@ public final class GraphIndex {
         while (!queue.isEmpty() && walked++ < WALK_LIMIT) {
             int at = queue.removeFirst();
             for (GraphAtlas.Worker worker : workersAt(at))
-                found.putIfAbsent(worker.id(), new Near(worker, steps[at], steps[at] >= 2 && via[at] >= 0 ? node(via[at]).label() : ""));
+                found.putIfAbsent(worker.id(), new Near(worker, steps[at], steps[at] >= 2 && via[at] >= 0 ? shortName(node(via[at]).label()) : ""));
             if (steps[at] >= maxSteps) continue;
             for (List<Link> links : List.of(outgoing.get(at), incoming.get(at))) for (Link link : links) {
                 if (steps[link.node()] >= 0) continue;

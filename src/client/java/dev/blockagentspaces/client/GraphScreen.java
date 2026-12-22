@@ -21,7 +21,7 @@ import net.minecraft.network.chat.Component;
 /**
  * The knowledge graph as something to ask questions of. Typing searches every node at once; the
  * left side lists areas of the project or the matches, and the right side answers, for whatever is
- * highlighted: which agents are near it, what depends on it, and what it uses. Everything is a
+ * highlighted: which agents are near it, what uses it, and what it uses. Everything is a
  * list, so nothing overlaps or runs off the screen however large the graph is.
  */
 final class GraphScreen extends Screen {
@@ -149,10 +149,10 @@ final class GraphScreen extends Screen {
         List<GraphIndex.Link> needs = new ArrayList<>(), used = new ArrayList<>(), sits = new ArrayList<>();
         for (GraphIndex.Link link : index.usedBy(node)) (GraphIndex.isContainment(link.relationship()) ? sits : needs).add(link);
         for (GraphIndex.Link link : index.uses(node)) (GraphIndex.isContainment(link.relationship()) ? sits : used).add(link);
-        out.add(header("DEPENDS ON THIS · " + reachWords(index.dependents(node))));
+        out.add(header("WHAT USES THIS · " + reachWords(index.dependents(node))));
         if (needs.isEmpty()) out.add(text("No recorded link points here.", Ui.DIM));
         links(out, needs);
-        out.add(header("THIS USES · " + reachWords(index.dependencies(node))));
+        out.add(header("WHAT THIS USES · " + reachWords(index.dependencies(node))));
         if (used.isEmpty()) out.add(text("No recorded link leaves here.", Ui.DIM));
         links(out, used);
         if (!sits.isEmpty()) { out.add(header("WHERE IT SITS")); links(out, sits); }
@@ -167,7 +167,7 @@ final class GraphScreen extends Screen {
     private static String reachWords(GraphIndex.Reach reach) {
         if (reach.total() == 0) return "nothing";
         String words = reach.direct() + " directly";
-        if (reach.total() > reach.direct()) words += ", " + reach.total() + (reach.capped() ? "+" : "") + " through chains";
+        if (reach.total() > reach.direct()) words += ", " + reach.total() + (reach.capped() ? "+" : "") + " in all";
         return words;
     }
 
@@ -178,8 +178,8 @@ final class GraphScreen extends Screen {
         out.add(header(area.key().toUpperCase() + " · " + area.size() + (area.size() == 1 ? " NODE" : " NODES")));
         out.add(text(kinds.toString(), Ui.DIM));
         out.add(header("AGENTS HERE"));
-        if (area.workers().isEmpty()) out.add(text("No agent is working in this area.", Ui.DIM));
-        for (GraphAtlas.Worker worker : area.workers()) out.add(agentRow(worker, worker.name() + (worker.live() ? " is working here" : " was working here")));
+        if (area.workers().isEmpty()) out.add(text("No agent's work is in this area.", Ui.DIM));
+        for (GraphAtlas.Worker worker : area.workers()) out.add(agentRow(worker, worker.name() + (worker.live() ? " is here" : " was here")));
         out.add(header("MOST DEPENDED ON"));
         area.nodes().stream().sorted(Comparator.comparingInt((Integer node) -> -index.usedBy(node).size()).thenComparing(node -> index.node(node).label())).limit(12)
             .forEach(node -> out.add(nodeRow(node, index.usedBy(node).size() + " point here")));
@@ -323,7 +323,7 @@ final class GraphScreen extends Screen {
             g.text(font, Ui.clip(font, node.label(), w - 12), x + 6, TOP + 16, Ui.TEXT, false);
             // The node between what needs it and what it needs.
             GraphIndex.Reach in = index.dependents(focus), out = index.dependencies(focus);
-            String left = in.direct() + " depend on it", right = "uses " + out.direct(), middle = "THIS";
+            String left = in.direct() + " use it", right = "uses " + out.direct(), middle = "THIS";
             int y = TOP + 30, box = Math.min((w - 12 - 40) / 3, 110), cx = x + w / 2;
             pill(g, x + 6, y, box, left, in.direct() > 0);
             pill(g, cx - box / 2, y, box, middle, true);
