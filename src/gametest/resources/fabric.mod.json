@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "block_agent_spaces_test",
+  "version": "1.0.0",
+  "name": "Block Agent Spaces tests",
+  "environment": "*",
+  "entrypoints": {
+    "fabric-client-gametest": ["dev.blockagentspaces.test.WorkspaceScreenshotTest"]
+  }
+}

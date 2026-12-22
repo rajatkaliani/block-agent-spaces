@@ -2,8 +2,8 @@ name: Build
 
 on:
   push:
-    branches: [main]
   pull_request:
+    branches: [main]
 
 jobs:
   build:
@@ -16,3 +16,21 @@ jobs:
           java-version: '25'
       - uses: gradle/actions/setup-gradle@v4
       - run: ./gradlew build
+
+  screenshots:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: sudo apt-get update && sudo apt-get install -y xvfb mesa-vulkan-drivers libgl1-mesa-dri
+      - run: xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew runClientGameTest
+        timeout-minutes: 15
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: build/run/clientGameTest/screenshots
