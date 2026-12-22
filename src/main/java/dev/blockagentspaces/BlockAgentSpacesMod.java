@@ -8,6 +8,7 @@ import dev.blockagentspaces.service.WorkspaceAutoRefresher;
 import dev.blockagentspaces.service.RuntimeStatePersistence;
 import dev.blockagentspaces.network.ConversationPayloads;
 import dev.blockagentspaces.network.GraphPayloads;
+import dev.blockagentspaces.setup.RunnerInstaller;
 import dev.blockagentspaces.world.WorkspaceBuilder;
 import dev.blockagentspaces.world.ObservatoryBlocks;
 import dev.blockagentspaces.network.TeamPayloads;
@@ -86,6 +87,7 @@ public final class BlockAgentSpacesMod implements ModInitializer {
             communication.findAgent(payload.agentId()).ifPresent(agent -> AgentInteractionHandler.openNotebook(context.player(), communication, agent));
         });
         BlockAgentsCommands.register(worldState, bridge, workspaceBuilder);
+        BlockAgentsCommands.runnerPath(RunnerInstaller.install(FabricLoader.getInstance().getConfigDir().resolve("block_agent_spaces")));
         AgentInteractionHandler.register(worldState, workspaceBuilder, autoRefresher);
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             WorkspaceAutoRefresher.RefreshReport report = autoRefresher.tick(server);

@@ -139,6 +139,8 @@ def find_token(explicit: str | None, game_dir: str | None) -> tuple[str | None, 
     if os.environ.get(TOKEN_ENVIRONMENT):
         return os.environ[TOKEN_ENVIRONMENT].strip(), "the " + TOKEN_ENVIRONMENT + " environment variable"
     candidates = [Path(explicit)] if explicit else []
+    # The game writes this script beside its pairing file, so run from there it needs no pointing.
+    candidates.append(Path(__file__).resolve().parent / TOKEN_FILE.name)
     homes = [Path(game_dir)] if game_dir else [
         Path.home() / ".minecraft", Path.home() / "Library" / "Application Support" / "minecraft",
         Path(os.environ.get("APPDATA", str(Path.home()))) / ".minecraft", Path.cwd() / "run", Path.cwd(),

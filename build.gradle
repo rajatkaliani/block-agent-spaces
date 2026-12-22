@@ -41,6 +41,8 @@ processResources {
     def modVersion = project.version
     inputs.property 'version', modVersion
     filesMatching('fabric.mod.json') { expand version: modVersion }
+    // The runner ships inside the mod; the game writes it beside the pairing file on first start.
+    from('runner') { include 'block_agents_runner.py'; into 'block_agent_spaces' }
 }
 
 tasks.withType(JavaCompile).configureEach {
