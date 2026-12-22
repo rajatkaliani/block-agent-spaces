@@ -77,7 +77,7 @@ public final class GraphPayloads {
         public static Open from(WorldState state, String selected) {
             Instant now = Instant.now();
             String chosen = selected == null || selected.length() > GraphAtlas.MAX_ID ? "" : selected;
-            return new Open(GraphAtlas.of(state), GraphAtlas.workers(state, now), chosen, status(state, now));
+            return new Open(GraphAtlas.of(state), GraphAtlas.workers(state, now), chosen, statusLine(state, now));
         }
     }
 
@@ -98,11 +98,11 @@ public final class GraphPayloads {
             Instant now = Instant.now();
             GraphAtlas.Atlas atlas = GraphAtlas.of(state);
             boolean changed = atlas.signature() != seenSignature;
-            return new Update(changed, changed ? atlas : GraphAtlas.Atlas.EMPTY, GraphAtlas.workers(state, now), status(state, now));
+            return new Update(changed, changed ? atlas : GraphAtlas.Atlas.EMPTY, GraphAtlas.workers(state, now), statusLine(state, now));
         }
     }
 
-    private static String status(WorldState state, Instant now) {
+    private static String statusLine(WorldState state, Instant now) {
         String line = TeamView.of(state, now).source().line();
         return line.length() <= 128 ? line : line.substring(0, 128);
     }
