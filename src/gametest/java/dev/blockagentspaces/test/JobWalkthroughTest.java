@@ -39,6 +39,10 @@ public final class JobWalkthroughTest implements FabricClientGameTest {
             context.waitTicks(60);
             world.getConnection().waitForChunksRender();
             context.takeScreenshot("1-first-start-example-data");
+            // Job 6: a fresh install asks what to do next.
+            server.runCommand("execute as @p run blockagents setup");
+            context.waitTicks(10);
+            context.takeScreenshot("1-setup-fresh-install");
 
             realTeam();
             context.waitTicks(80);
@@ -47,6 +51,10 @@ public final class JobWalkthroughTest implements FabricClientGameTest {
             ground(context, world, "2-east-wing", 6, 1, 0, 250, -14);
             ground(context, world, "2-lead-and-west", 3, 1, 7, 150, -12);
             ground(context, world, "2-ticket-board", 0, 1, -3, 180, -16);
+
+            server.runCommand("execute as @p run blockagents setup");
+            context.waitTicks(10);
+            context.takeScreenshot("2-setup-runner-connected");
 
             ground(context, world, "3-give-work", 0, 1, 12, 180, -4, () -> context.runOnClient(client -> BlockAgentSpacesClient.openGiveWork()));
             ground(context, world, "4-needs-me", 0, 1, 12, 180, -4, () -> context.runOnClient(client -> BlockAgentSpacesClient.openNext()));

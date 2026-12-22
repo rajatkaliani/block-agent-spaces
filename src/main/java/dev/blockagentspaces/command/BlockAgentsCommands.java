@@ -14,11 +14,17 @@ import dev.blockagentspaces.world.WorkspaceBuilder;
 import dev.blockagentspaces.service.AgentCommunicationService;
 import dev.blockagentspaces.ui.AgentDashboard;
 import dev.blockagentspaces.network.GraphPayloads;
+import java.time.Instant;
+import dev.blockagentspaces.team.TeamView;
+import dev.blockagentspaces.setup.SetupGuide;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 
 /** Small command surface for onboarding and server-side maintenance; agents are normally clicked in-world. */
 public final class BlockAgentsCommands {
     private static WorkspaceBuilder workspaceBuilder = new WorkspaceBuilder();
+    private static String runnerPath = "";
+    /** Where the runner script was written on this computer, for the setup help to name. */
+    public static void runnerPath(String path) { runnerPath = path == null ? "" : path; }
     private BlockAgentsCommands() { }
     public static void register(WorldState state, LocalBridge bridge, WorkspaceBuilder builder) {
         workspaceBuilder = builder;
@@ -26,6 +32,7 @@ public final class BlockAgentsCommands {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> dispatcher.register(
             Commands.literal("blockagents")
                 .then(Commands.literal("onboarding").executes(c -> onboarding(c.getSource(), bridge)))
+                .then(Commands.literal("setup").executes(c -> setup(c.getSource(), state, bridge)))
                 .then(Commands.literal("dashboard").executes(c -> dashboard(c.getSource(), state)))
                 .then(Commands.literal("start").executes(c -> start(c.getSource(), state, bridge)))
                 .then(Commands.literal("build").executes(c -> build(c.getSource(), state)))
@@ -40,7 +47,7 @@ public final class BlockAgentsCommands {
                 .then(Commands.literal("status").executes(c -> status(c.getSource(), state, bridge)))
                 .then(Commands.literal("agents").executes(c -> agents(c.getSource(), state)))
                 .then(Commands.literal("graph").executes(c -> graph(c.getSource(), state)))
-                .then(Commands.literal("seed").executes(c -> { state.seedExample(); tell(c.getSource(), "Example workspace loaded."); return Command.SINGLE_SUCCESS; }))
+                .then(Commands.literal("seed").executes(c -> seed(c.getSource(), state)))
         ));
     }
     private static int dashboard(CommandSourceStack source, WorldState state) {
@@ -83,6 +90,23 @@ public final class BlockAgentsCommands {
         tell(source, "Stand where you want the observatory: it is 41 by 31 blocks and rests above whatever is there, so it needs no flat or cleared ground and replaces nothing.");
         tell(source, bridgeGuidance(bridge));
         tell(source, "Fastest start: /blockagents start. It builds the observatory around you and puts you at its entrance. Then press G to give an agent work.");
+        return Command.SINGLE_SUCCESS;
+    }
+    /** Says, step by step, what is and is not set up, with the exact thing to do next. */
+    private static int setup(CommandSourceStack source, WorldState state, LocalBridge bridge) {
+        TeamView view = TeamView.of(state, Instant.now());
+        tell(source, "Block Agent Spaces setup:");
+        for (SetupGuide.Step step : SetupGuide.steps(bridge.isRunning(), bridge.port(), state.runner(), view.source(), state.agents().size(), runnerPath)) tell(source, step.line());
+        return Command.SINGLE_SUCCESS;
+    }
+    /** Example data never sits beside real agents: the room only shows what is true. */
+    private static int seed(CommandSourceStack source, WorldState state) {
+        if (state.runner().isPresent() || state.lastHeardAt().isPresent() || !state.showingDemoData() && !state.agents().isEmpty()) {
+            tell(source, "Real agents are connected, so the example team was not loaded. The room only shows what is true.");
+            return 0;
+        }
+        state.seedExample();
+        tell(source, "Example team loaded. It is marked EXAMPLE everywhere and disappears when a real agent connects.");
         return Command.SINGLE_SUCCESS;
     }
     private static int status(CommandSourceStack source, WorldState state, LocalBridge bridge) {
