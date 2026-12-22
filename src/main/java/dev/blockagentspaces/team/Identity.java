@@ -11,10 +11,11 @@ import java.util.Locale;
 public final class Identity {
     /** Twelve colours chosen to stay apart from each other, including for common colour-blindness, and from the state colours' meanings. */
     public static final int[] COLOURS = {
-        0x4C78C8, 0xE08A2B, 0x2FA39A, 0xC25AA8, 0x9BB23A, 0xD0504F,
-        0x7A68D8, 0x4FB6E0, 0xE2C23E, 0x9A6B45, 0xEE8FB0, 0xC9CED8,
+        0x4C78C8, 0xE08A2B, 0x2FA39A, 0xC25AA8, 0x9BB23A, 0xF1E3B5,
+        0x7A68D8, 0x4FB6E0, 0xE2C23E, 0x9A6B45, 0xEE8FB0, 0x8E9BB5,
     };
-    public static final String[] NAMES = {"blue", "orange", "teal", "magenta", "lime", "red", "violet", "sky", "yellow", "brown", "pink", "silver"};
+    // No red: red is kept for "needs you", the one signal that must never be mistaken for a person.
+    public static final String[] NAMES = {"blue", "orange", "teal", "magenta", "lime", "cream", "violet", "sky", "yellow", "brown", "pink", "slate"};
 
     private Identity() { }
 
