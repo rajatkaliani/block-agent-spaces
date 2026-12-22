@@ -33,6 +33,9 @@ final class ClientTeam {
     static boolean serverSilent() { return status != null && System.currentTimeMillis() - receivedAt > 10_000; }
     static String flash() { return System.currentTimeMillis() < flashUntil ? flash : ""; }
     static int flashColour() { return flashColour; }
+    /** Milliseconds since the current news line appeared, and until it goes. */
+    static long flashAge() { return 7_000 - (flashUntil - System.currentTimeMillis()); }
+    static long flashLeft() { return flashUntil - System.currentTimeMillis(); }
 
     static List<TeamPayloads.Member> attention() {
         List<TeamPayloads.Member> list = new ArrayList<>();
