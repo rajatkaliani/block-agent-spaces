@@ -190,7 +190,7 @@ public final class GraphIndex {
     }
 
     /** A path's last part, which is what fits on one line. */
-    static String shortName(String label) {
+    public static String shortName(String label) {
         String trimmed = label.replaceAll("/+$", "");
         return trimmed.substring(trimmed.lastIndexOf('/') + 1);
     }

@@ -26,6 +26,9 @@ import net.minecraft.network.chat.Component;
  */
 final class GraphScreen extends UiScreen {
     private final LinkRow links = new LinkRow();
+    private final StarChart chart = new StarChart();
+    /** How much of the right side the drawn map takes: 1 is about half, 2 most of it, 0 none. Ctrl+M changes it. */
+    private static int mapSize = 1;
     private final Ui.Glide leftGlide = new Ui.Glide(), rightGlide = new Ui.Glide();
     private static final int ROW = 13, TOP = 62, MARGIN = 8, MAX_RESULTS = 200, MAX_LINKS = 150;
     private static GraphScreen active;
@@ -194,7 +197,14 @@ final class GraphScreen extends UiScreen {
     private int rightW() { return width - rightX() - MARGIN; }
     private int bottom() { return height - 20; }
     private int leftRows() { return Math.max(1, (bottom() - TOP - 16) / ROW); }
-    private int detailTop() { return TOP + (focus >= 0 ? 52 : 6); }
+    private boolean mapShown() { return mapSize > 0 && index.size() > 0 && (focus >= 0 || browsing() && leftSize() > 0); }
+    private int mapTop() { return TOP + (focus >= 0 ? 29 : 6); }
+    private int mapHeight() {
+        if (!mapShown()) return 0;
+        int room = bottom() - mapTop() - 8;
+        return Math.max(54, Math.min(mapSize == 2 ? room - 3 * ROW : 190, room * (mapSize == 2 ? 80 : 46) / 100));
+    }
+    private int detailTop() { return mapTop() + (mapShown() ? mapHeight() + 6 : focus >= 0 ? 4 : 0); }
     private int detailRows() { return Math.max(1, (bottom() - detailTop() - 4) / ROW); }
 
     private List<Chip> chips() {
@@ -213,7 +223,7 @@ final class GraphScreen extends UiScreen {
         return chips;
     }
 
-    private static int typeColour(String type) {
+    static int typeColour(String type) {
         return switch (type) {
             case "file" -> Ui.TEAL;
             case "ticket", "task" -> Ui.AMBER;
@@ -251,7 +261,7 @@ final class GraphScreen extends UiScreen {
         drawRight(g, mx, my);
 
         int x = MARGIN, y = height - 13;
-        String[][] keys = {{"↑↓", "Move"}, {"Enter", inDetail ? "Go there" : browsing() ? "Look inside" : "Step in"}, {"Tab", "Switch side"}, {"Backspace", "Back"}, {"Ctrl+T", "Type"}, {"Ctrl+O", "Open file or link"}, {"Esc", "Close"}};
+        String[][] keys = {{"↑↓", "Move"}, {"Enter", inDetail ? "Go there" : browsing() ? "Look inside" : "Step in"}, {"Tab", "Switch side"}, {"Backspace", "Back"}, {"Ctrl+T", "Type"}, {"Ctrl+M", "Map size"}, {"Ctrl+O", "Open"}, {"Esc", "Close"}};
         for (String[] key : keys) {
             if (x + Ui.width(font, key[0]) + Ui.width(font, key[1]) + 17 > width - MARGIN) break;
             x = Ui.key(g, font, key[0], key[1], x, y);
@@ -336,15 +346,16 @@ final class GraphScreen extends UiScreen {
             String name = Ui.clip(font, node.label(), w - 12 - (links.isEmpty() ? 0 : 90));
             Ui.text(g, font, name, x + 6, TOP + 16, Ui.TEXT);
             links.draw(g, font, x + 12 + Ui.width(font, name), TOP + 13, w - 18 - Ui.width(font, name), mx, my);
-            // The node between what needs it and what it needs.
-            GraphIndex.Reach in = index.dependents(focus), out = index.dependencies(focus);
-            String left = in.direct() + " use it", right = "uses " + out.direct(), middle = "THIS";
-            int y = TOP + 30, box = Math.min((w - 12 - 40) / 3, 110), cx = x + w / 2;
-            pill(g, x + 6, y, box, left, in.direct() > 0);
-            pill(g, cx - box / 2, y, box, middle, true);
-            pill(g, x + w - 6 - box, y, box, right, out.direct() > 0);
-            arrow(g, x + 6 + box, cx - box / 2, y + 7);
-            arrow(g, cx + box / 2, x + w - 6 - box, y + 7);
+        }
+        if (mapShown()) {
+            int mapY = mapTop(), mapH = mapHeight();
+            Ui.card(g, x + 4, mapY, w - 8, mapH, 0x30000000);
+            // The row chosen in the list below and its star light up together.
+            int marked = inDetail && detailCursor >= 0 && detailCursor < rows.size() && rows.get(detailCursor).kind() == Kind.NODE ? rows.get(detailCursor).node() : -1;
+            g.enableScissor(x + 4, mapY, x + w - 4, mapY + mapH);
+            if (focus >= 0) chart.drawAround(g, font, index, focus, marked, x + 4, mapY, w - 8, mapH, mx, my);
+            else chart.drawProject(g, font, index, cursor, x + 4, mapY, w - 8, mapH, mx, my);
+            g.disableScissor();
         }
         int top = detailTop(), visible = detailRows();
         detailScroll = Math.max(0, Math.min(detailScroll, Math.max(0, rows.size() - visible)));
@@ -376,20 +387,6 @@ final class GraphScreen extends UiScreen {
         if (rows.size() > detailScroll + visible) more(g, rows.size() - detailScroll - visible, x + w - 5, bottom() - 10);
     }
 
-    private void pill(GuiGraphicsExtractor g, int x, int y, int w, String words, boolean lit) {
-        Ui.card(g, x, y, w, 14, lit ? Ui.PANEL_LIGHT : Ui.SURFACE);
-        Ui.frame(g, x, y, w, 14, lit ? Ui.alpha(Ui.BRASS, 0.8f) : Ui.EDGE);
-        String shown = Ui.clip(font, words, w - 6);
-        Ui.text(g, font, shown, x + (w - Ui.width(font, shown)) / 2, y + 3, lit ? Ui.TEXT : Ui.FAINT);
-    }
-
-    private void arrow(GuiGraphicsExtractor g, int from, int to, int y) {
-        if (to - from < 12) return;
-        String head = Looks.icon("ARROW");
-        g.fill(from + 4, y, to - 10, y + 1, Ui.BRASS_DIM);
-        Ui.text(g, font, head, to - 11, y - 4, Ui.BRASS_DIM);
-    }
-
     // ---- input ----
 
     @Override public boolean keyPressed(KeyEvent event) {
@@ -404,6 +401,7 @@ final class GraphScreen extends UiScreen {
             return true;
         }
         if (key == InputConstants.KEY_T && event.hasControlDown()) { cycleType(); return true; }
+        if (key == InputConstants.KEY_M && event.hasControlDown()) { mapSize = (mapSize + 1) % 3; return true; }
         if (key == InputConstants.KEY_O && event.hasControlDown() && focus >= 0 && links.openFirst(this)) { if (!links.said().isEmpty()) status = links.said(); return true; }
         if (event.isConfirmation()) { enter(); return true; }
         if (key == InputConstants.KEY_BACKSPACE && (inDetail || search.getValue().isEmpty())) {
@@ -460,6 +458,13 @@ final class GraphScreen extends UiScreen {
 
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         double mx = event.x(), my = event.y();
+        if (event.button() == 0 && mapShown() && mx >= rightX() && mx < rightX() + rightW() && my >= mapTop() && my < mapTop() + mapHeight()) {
+            // A star is a way in: a node becomes the focus, an area becomes the selection (twice to look inside).
+            int node = focus >= 0 ? chart.nodeAt(mx, my) : -1, area = focus < 0 ? chart.areaAt(mx, my) : -1;
+            if (node >= 0) show(node, true);
+            else if (area >= 0) { inDetail = false; cursor = area; if (cursor < leftScroll || cursor >= leftScroll + leftRows()) leftScroll = Math.max(0, cursor - leftRows() / 2); follow(); if (doubleClick) enter(); }
+            return true;
+        }
         if (event.button() == 0 && focus >= 0 && links.click(mx, my, this)) { if (!links.said().isEmpty()) status = links.said(); return true; }
         if (event.button() == 0 && my >= 44 && my < 56) for (Chip chip : chips()) if (mx >= chip.x() && mx < chip.x() + chip.w()) {
             typeFilter = chip.type();
