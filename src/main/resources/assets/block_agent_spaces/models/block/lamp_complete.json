@@ -1,7 +1,86 @@
 {
- "parent": "minecraft:block/cube_bottom_top",
+ "elements": [
+  {
+   "faces": {
+    "down": {
+     "cullface": "down",
+     "texture": "#bottom",
+     "uv": [
+      0,
+      0,
+      16,
+      16
+     ]
+    },
+    "east": {
+     "cullface": "east",
+     "texture": "#side",
+     "uv": [
+      0,
+      0,
+      16,
+      16
+     ]
+    },
+    "north": {
+     "cullface": "north",
+     "texture": "#side",
+     "uv": [
+      0,
+      0,
+      16,
+      16
+     ]
+    },
+    "south": {
+     "cullface": "south",
+     "texture": "#side",
+     "uv": [
+      0,
+      0,
+      16,
+      16
+     ]
+    },
+    "up": {
+     "cullface": "up",
+     "texture": "#top",
+     "uv": [
+      0,
+      0,
+      16,
+      16
+     ]
+    },
+    "west": {
+     "cullface": "west",
+     "texture": "#side",
+     "uv": [
+      0,
+      0,
+      16,
+      16
+     ]
+    }
+   },
+   "from": [
+    0,
+    0,
+    0
+   ],
+   "light_emission": 15,
+   "shade": false,
+   "to": [
+    16,
+    16,
+    16
+   ]
+  }
+ ],
+ "parent": "minecraft:block/block",
  "textures": {
   "bottom": "block_agent_spaces:block/brass",
+  "particle": "block_agent_spaces:block/lamp_complete",
   "side": "block_agent_spaces:block/lamp_complete",
   "top": "block_agent_spaces:block/brass"
  }

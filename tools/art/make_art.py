@@ -179,9 +179,9 @@ def tex_board():
     return image
 
 
-def tex_lamp(glow, icon, lit=True):
+def tex_lamp(glow, icon, lit=True, level=1.0):
     """A caged lantern whose face carries the state's shape, so it reads without the colour."""
-    core = glow if lit else shade(P.STONE_DARK, 0.7)
+    core = shade(glow, level) if lit else shade(P.STONE_DARK, 0.7)
     image = Image.new("RGBA", (16, 16), core + (255,))
     for y in range(16):
         for x in range(16):
@@ -192,6 +192,40 @@ def tex_lamp(glow, icon, lit=True):
     draw.rectangle([1, 1, 14, 14], outline=P.BRASS_DARK + (255,))
     stamp(image, icon, 4, 4, P.INK if lit else P.STONE)
     return image
+
+
+# How a lamp moves says what its agent is doing, a second cue beside shape and colour:
+# working breathes, blocked blinks hard, everything else holds still.
+LAMP_MOTION = {
+    # block name: (brightness of each frame, ticks per frame, blend between frames)
+    "lamp_working": ([1.0, 0.9, 0.78, 0.9], 10, True),
+    "lamp_blocked": ([1.0, 0.45], 9, False),
+}
+
+
+def lamp_strip(name, glow, icon, lit):
+    """The lamp's texture: one frame, or a vertical strip of frames with its animation file."""
+    levels, ticks, blend = LAMP_MOTION.get(name, ([1.0], 0, False))
+    strip = Image.new("RGBA", (16, 16 * len(levels)))
+    for index, level in enumerate(levels):
+        strip.paste(tex_lamp(glow, icon, lit, level), (0, 16 * index))
+    meta = os.path.join(ASSETS, "textures", "block", name + ".png.mcmeta")
+    if len(levels) > 1:
+        write_json(meta, {"animation": {"frametime": ticks, "interpolate": blend}})
+    elif os.path.exists(meta):
+        os.remove(meta)
+    return strip
+
+
+def glowing_cube(textures, emission):
+    """A full cube whose faces never render darker than `emission`, so a lit lamp reads at night."""
+    faces = {side: {"uv": [0, 0, 16, 16], "texture": "#side" if side not in ("up", "down") else "#" + ("top" if side == "up" else "bottom"), "cullface": side}
+             for side in ("north", "south", "east", "west", "up", "down")}
+    element = {"from": [0, 0, 0], "to": [16, 16, 16], "faces": faces}
+    if emission > 0:
+        element["light_emission"] = emission
+        element["shade"] = False
+    return {"parent": "minecraft:block/block", "textures": dict(textures, particle=textures["side"]), "elements": [element]}
 
 
 LAMPS = {
@@ -220,10 +254,9 @@ def blocks():
                {"parent": "minecraft:block/cube_bottom_top",
                 "textures": {"top": f"{MOD}:block/plinth_top", "bottom": f"{MOD}:block/deck", "side": f"{MOD}:block/plinth_side"}})
     for name, (glow, icon, light) in LAMPS.items():
-        save(tex_lamp(glow, icon, light > 0), "textures", "block", name + ".png")
+        save(lamp_strip(name, glow, icon, light > 0), "textures", "block", name + ".png")
         write_json(os.path.join(ASSETS, "models", "block", name + ".json"),
-                   {"parent": "minecraft:block/cube_bottom_top",
-                    "textures": {"top": f"{MOD}:block/brass", "bottom": f"{MOD}:block/brass", "side": f"{MOD}:block/{name}"}})
+                   glowing_cube({"top": f"{MOD}:block/brass", "bottom": f"{MOD}:block/brass", "side": f"{MOD}:block/{name}"}, 15 if light >= 8 else light))
     for name in list(CUBES) + ["plinth"] + list(LAMPS):
         write_json(os.path.join(ASSETS, "blockstates", name + ".json"), {"variants": {"": {"model": f"{MOD}:block/{name}"}}})
         write_json(os.path.join(ASSETS, "items", name + ".json"), {"model": {"type": "minecraft:model", "model": f"{MOD}:block/{name}"}})
@@ -251,9 +284,9 @@ class Model:
         self.elements = []
         self.stone = stone
 
-    def box(self, x0, y0, z0, x1, y1, z1, colour, tint=False, rotation=None):
+    def box(self, x0, y0, z0, x1, y1, z1, colour, tint=False, rotation=None, glow=False):
         if self.stone:
-            colour, tint = ("ink" if colour == "ink" else "stone"), False
+            colour, tint, glow = ("ink" if colour == "ink" else "stone"), False, False
         index = SWATCH[colour]
         u, v = index % 4 * 4, index // 4 * 4
         face = {"uv": [u + 0.5, v + 0.5, u + 3.5, v + 3.5], "texture": "#s"}
@@ -263,6 +296,10 @@ class Model:
                    "faces": {side: dict(face) for side in ("north", "south", "east", "west", "up", "down")}}
         if rotation:
             element["rotation"] = rotation
+        if glow:
+            # Glowing parts keep their full colour in the dark while the body takes the room's light.
+            element["light_emission"] = 15
+            element["shade"] = False
         self.elements.append(element)
         return self
 
@@ -318,7 +355,7 @@ def head(m, kind, hy):
 
 def lantern(m, x, y, z, colour):
     m.box(x, y + 3.6, z, x + 3, y + 4.4, z + 3, "brass")
-    m.box(x + 0.3, y + 0.6, z + 0.3, x + 2.7, y + 3.6, z + 2.7, colour)
+    m.box(x + 0.3, y + 0.6, z + 0.3, x + 2.7, y + 3.6, z + 2.7, colour, glow=colour not in ("steel", "stone"))
     m.box(x, y, z, x + 3, y + 0.6, z + 3, "brass")
 
 
@@ -373,7 +410,7 @@ def keeper(kind, pose):
         pole_x = right + 0.75
         m.box(pole_x, 20, 7.5, pole_x + 1, 32, 8.5, "wood")
         swing = 22.5 if pose.endswith("a") else -22.5
-        m.box(pole_x - 8, 25.5, 7.7, pole_x, 31.5, 8.3, "alert",
+        m.box(pole_x - 8, 25.5, 7.7, pole_x, 31.5, 8.3, "alert", glow=True,
               rotation={"origin": [pole_x + 0.5, 28, 8], "axis": "y", "angle": swing})
     elif state == "reviewing":
         arm_down(left)
@@ -383,7 +420,7 @@ def keeper(kind, pose):
         m.box(x + 2.25, 15.5, 0.6, x + 3.25, 17.5, 1.6, "brass")
         m.box(x, 17.5, 0.6, x + 5.5, 18.4, 1.6, "brass").box(x, 22.1, 0.6, x + 5.5, 23, 1.6, "brass")
         m.box(x, 18.4, 0.6, x + 0.9, 22.1, 1.6, "brass").box(x + 4.6, 18.4, 0.6, x + 5.5, 22.1, 1.6, "brass")
-        m.box(x + 0.9, 18.4, 0.9, x + 4.6, 22.1, 1.3, "violet")
+        m.box(x + 0.9, 18.4, 0.9, x + 4.6, 22.1, 1.3, "violet", glow=True)
     elif state == "complete":
         arm_down(left); arm_down(right)
         lantern(m, -2.5, 0, 6.5, lamp_colour)

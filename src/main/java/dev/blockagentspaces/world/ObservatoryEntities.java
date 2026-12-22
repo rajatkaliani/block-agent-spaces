@@ -162,7 +162,9 @@ final class ObservatoryEntities {
                 figure.setItemStack(stack(part.model(), part.tint()));
                 figure.setItemTransform(ItemDisplayContext.NONE);
                 figure.setBillboardConstraints(Display.BillboardConstraints.FIXED);
-                figure.setBrightnessOverride(part.lit() ? Brightness.FULL_BRIGHT : new Brightness(6, 9));
+                // Lit figures take a warm room light and let their lantern, flag or lens glow on their own;
+                // full brightness everywhere flattened them at night.
+                figure.setBrightnessOverride(part.lit() ? new Brightness(11, 15) : new Brightness(6, 9));
                 figure.setViewRange(3f);
                 figure.setShadowRadius(0.6f);
                 figure.setShadowStrength(0.7f);
