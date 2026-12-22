@@ -30,7 +30,7 @@ public final class AgentInteractionHandler {
                 ServerPlayNetworking.send(serverPlayer, GraphSnapshot.from(state, graphNode.get().id()));
                 return InteractionResult.SUCCESS_SERVER;
             }
-            return WorkspaceBuilder.agentIdFor(entity.getUUID()).flatMap(communication::findAgent).<InteractionResult>map(agent -> {
+            return WorkspaceBuilder.agentIdFor(entity).flatMap(communication::findAgent).<InteractionResult>map(agent -> {
                 if (builder.focusInstallation(serverPlayer, agent.id())) autoRefresher.requestReconciliation();
                 openNotebook(serverPlayer, communication, agent);
                 return InteractionResult.SUCCESS_SERVER;

@@ -47,7 +47,7 @@ public final class WorkspaceBuilder {
     private static final int TICKET_BOARD_MIN_X = 1;
     private static final int TICKET_BOARD_COLUMN_SPACING = 3;
     private static final int TICKET_BOARD_HEADER_Y = 4;
-    private static final Map<UUID, String> AGENT_BY_ENTITY = new HashMap<>();
+    private static final String AGENT_TAG_PREFIX = "block_agent_spaces:agent:";
     private static final String GRAPH_NODE_TAG_PREFIX = "block_agent_spaces:graph_node:";
     private static final String GRAPH_EDGE_TAG_PREFIX = "block_agent_spaces:graph_edge:";
 
@@ -241,7 +241,6 @@ public final class WorkspaceBuilder {
                 spawnVillager(level, station.position(), station.agent());
             } else {
                 updateVillager(villager, station.position(), station.agent());
-                AGENT_BY_ENTITY.put(villager.getUUID(), agentId);
             }
         });
     }
@@ -283,16 +282,13 @@ public final class WorkspaceBuilder {
             Optional<String> agentId = managedAgentId(villager);
             if (agentId.isEmpty()) continue;
             if (!desiredAgentIds.contains(agentId.get()) || found.putIfAbsent(agentId.get(), villager) != null) {
-                AGENT_BY_ENTITY.remove(villager.getUUID());
                 villager.discard();
             }
         }
         return found;
     }
 
-    private static Optional<String> managedAgentId(Villager villager) {
-        return villager.entityTags().stream().filter(tag -> tag.startsWith("block_agent_spaces:agent:")).map(tag -> tag.substring("block_agent_spaces:agent:".length())).findFirst();
-    }
+    private static Optional<String> managedAgentId(Villager villager) { return agentIdFor(villager); }
 
     private static boolean isGoat(Agent agent) { return agent.id().equalsIgnoreCase("goat") || agent.displayName().equalsIgnoreCase("goat"); }
 
@@ -311,9 +307,8 @@ public final class WorkspaceBuilder {
         Villager villager = type == null ? null : (Villager) type.create(level, EntitySpawnReason.COMMAND);
         if (villager == null) return;
         updateVillager(villager, station, agent);
-        villager.addTag("block_agent_spaces:agent:" + agent.id());
+        villager.addTag(AGENT_TAG_PREFIX + agent.id());
         level.addFreshEntity(villager);
-        AGENT_BY_ENTITY.put(villager.getUUID(), agent.id());
     }
 
     private void updateVillager(Villager villager, BlockPos station, Agent agent) {
@@ -465,7 +460,10 @@ public final class WorkspaceBuilder {
         if (candidate == null || candidate.isBlank()) return "";
         return state.agents().stream().anyMatch(agent -> agent.id().equals(candidate)) ? candidate : "";
     }
-    public static Optional<String> agentIdFor(UUID entityId) { return Optional.ofNullable(AGENT_BY_ENTITY.get(entityId)); }
+    /** Reads the agent from the entity's own saved tag, so clicks keep working after a restart. */
+    public static Optional<String> agentIdFor(Entity entity) {
+        return entity.entityTags().stream().filter(tag -> tag.startsWith(AGENT_TAG_PREFIX)).map(tag -> tag.substring(AGENT_TAG_PREFIX.length())).findFirst();
+    }
     /**
      * Resolves only a graph node that belongs to the clicking player's own installed observatory.
      * A graph display in another player's nearby installation is never a valid interaction target.
