@@ -15,14 +15,30 @@ class SitePlannerTest {
     }
 
     @Test void bumpyGroundAndTreesAreFineTheDeckRestsOnTheHighestPoint() {
-        SitePlanner.Result result = SitePlanner.plan(surface((x, z) -> x == 105 && z == 203 ? 70 : 63 + (x % 3)), 100, 200);
+        SitePlanner.Result result = SitePlanner.plan(surface((x, z) -> x == 105 && z == 203 ? 68 : 63 + (x % 3)), 100, 200);
         assertTrue(result.isSuitable(), result.problem());
-        assertEquals(71, result.site().floorY(), "one above the tree top, so nothing is replaced");
-        assertEquals(7, result.site().drop());
+        assertFalse(result.site().moved(), "ground this even is used where the player stands");
+        assertEquals(69, result.site().floorY(), "one above the tree top, so nothing is replaced");
+        assertEquals(5, result.site().drop());
     }
 
-    @Test void aSteepSlopeIsRefusedInWordsThatSayWhatToDo() {
-        SitePlanner.Result result = SitePlanner.plan(surface((x, z) -> 60 + (x - 80)), 100, 200);
+    @Test void onAHillsideItMovesToGentlerGroundNearbyAndSaysWhere() {
+        // Steep to the west of x = 100, level to the east of it.
+        SitePlanner.Result result = SitePlanner.plan(surface((x, z) -> x < 100 ? 64 + (100 - x) : 64), 100, 200);
+        assertTrue(result.isSuitable(), result.problem());
+        assertTrue(result.site().moved());
+        assertEquals(0, result.site().drop());
+        assertEquals("24 blocks east", result.site().movedWords());
+    }
+
+    @Test void aSlopeWithNothingBetterNearbyIsStillBuiltOn() {
+        SitePlanner.Result result = SitePlanner.plan(surface((x, z) -> 60 + (x - 50) / 2), 100, 200);
+        assertTrue(result.isSuitable(), result.problem());
+        assertEquals(20, result.site().drop());
+    }
+
+    @Test void onlyACliffIsRefusedInWordsThatSayWhatToDo() {
+        SitePlanner.Result result = SitePlanner.plan(surface((x, z) -> 60 + (x - 20) * 2), 100, 200);
         assertFalse(result.isSuitable());
         assertTrue(result.problem().contains("too steep"));
         assertTrue(result.problem().contains("Nothing was changed"));
@@ -30,7 +46,7 @@ class SitePlannerTest {
 
     @Test void columnsOutsideTheOvalDeckDoNotCount() {
         // A cliff in the far corner of the bounding box is not under the deck.
-        SitePlanner.Result result = SitePlanner.plan(surface((x, z) -> x == 80 && z == 185 ? 120 : 63), 100, 200);
+        SitePlanner.Result result = SitePlanner.plan(surface((x, z) -> x == 80 && z == 185 ? 67 : 63), 100, 200);
         assertTrue(result.isSuitable());
         assertEquals(64, result.site().floorY());
     }
