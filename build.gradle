@@ -27,8 +27,10 @@ dependencies {
 }
 
 processResources {
-    inputs.property 'version', project.version
-    filesMatching('fabric.mod.json') { expand version: project.version }
+    // Read once: the configuration cache does not allow `project` inside the closure below.
+    def modVersion = project.version
+    inputs.property 'version', modVersion
+    filesMatching('fabric.mod.json') { expand version: modVersion }
 }
 
 tasks.withType(JavaCompile).configureEach {
