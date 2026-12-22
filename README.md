@@ -41,3 +41,7 @@ Agent notebooks + knowledge graph + ticket board
 The bridge publishes bounded agent, task, graph, and message state plus an ordered event feed. Adapters consume player messages and publish authoritative updates. A sent message is never displayed as if it were an agent answer; a reply appears only after an adapter publishes one. The built-in sample state and demo adapters do not run a coding model.
 
 For the data and workflow contract, see [Goat-led workflow](docs/goat-led-workflow.md). For payload examples, see [bridge-payloads.json](examples/bridge-payloads.json). The built mod JAR is in `build/libs`.
+
+## Project history
+
+The history in this repository starts on October 7, 2026. By the author's account, a further round of development took place between November 15 and December 17, 2026, and that work was lost before it was pushed, so it does not appear in the commit log. The rebuild on the `workshop-redesign` branch began on December 22, 2026, from the same brief. Commit dates in this repository are the dates the commits were actually made.
