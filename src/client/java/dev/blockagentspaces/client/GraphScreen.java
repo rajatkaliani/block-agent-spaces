@@ -282,8 +282,8 @@ final class GraphScreen extends UiScreen {
                 int rightW = Ui.width(font, right);
                 // How big the area is, as a faint bar behind its count: readable as a number, comparable as a length.
                 int bar = Math.max(2, 46 * area.size() / Math.max(1, largest));
-                g.fill(x + w - 9 - bar, y + 9, x + w - 9, y + 10, Ui.alpha(Ui.BRASS, 0.55f));
-                Ui.text(g, font, Ui.clip(font, area.key(), w - rightW - 26), x + 11, y, Ui.TEXT);
+                g.fill(x + w - 62 - bar, y + 3, x + w - 62, y + 5, Ui.alpha(Ui.BRASS, 0.45f));
+                Ui.text(g, font, Ui.clip(font, area.key(), w - 62 - 46 - 16), x + 11, y, Ui.TEXT);
                 Ui.text(g, font, right, x + w - 9 - rightW, y, area.workers().isEmpty() ? Ui.DIM : Ui.AMBER);
             } else nodeLine(g, results.get(i), "", x + 11, y, w - 20);
         }

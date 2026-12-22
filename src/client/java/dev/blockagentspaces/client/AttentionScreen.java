@@ -35,8 +35,14 @@ final class AttentionScreen extends UiScreen {
     private boolean question() { TeamPayloads.Member m = member(); return m != null && m.need().equals("ANSWER") && m.needId().equals(needId); }
     private int panelW() { return Math.min(400, width - 16); }
     private int panelX() { return (width - panelW()) / 2; }
-    private int panelY() { return Math.max(6, height / 2 - 105); }
-    private int promptLines() { return Math.max(2, Math.min(9, (height - panelY() - 120) / 10)); }
+    private int panelY() { return Math.max(6, height / 2 - 80); }
+    /** As tall as what the agent said, within what the window allows, so a short question is a small sheet. */
+    private int promptLines() {
+        int room = Math.max(2, Math.min(9, (height - panelY() - 120) / 10));
+        TeamPayloads.Member m = member();
+        int needed = m == null || font == null ? 2 : Ui.split(font, m.needText(), panelW() - 20).size() + 1;
+        return Math.max(2, Math.min(room, needed));
+    }
 
     @Override protected void init() {
         TeamPayloads.Member m = member();

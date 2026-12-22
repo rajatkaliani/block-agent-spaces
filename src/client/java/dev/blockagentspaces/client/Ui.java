@@ -201,6 +201,8 @@ final class Ui {
     // ------------------------------------------------------------------ fields
 
     /** A text field without the game's box around it; draw {@link #fieldBack} behind it. Bounds are the whole field's. */
+    private static final java.util.Map<EditBox, String> HINTS = new java.util.WeakHashMap<>();
+
     static EditBox field(Font font, int x, int y, int w, int h, String hint) {
         EditBox box = new EditBox(font, x + 8, y + (h - 8) / 2, w - 16, 10, Component.literal(hint));
         box.setBordered(false);
@@ -208,6 +210,7 @@ final class Ui {
         box.setTextShadow(false);
         box.setHint(styled(hint).withStyle(style -> style.withColor(FAINT & 0xFFFFFF)));
         box.addFormatter((text, offset) -> FormattedCharSequence.forward(text, TYPE));
+        HINTS.put(box, hint);
         return box;
     }
 
@@ -215,7 +218,11 @@ final class Ui {
         if (box == null || !box.visible) return;
         int x = box.getX() - 8, h = 18, y = box.getY() - (h - 8) / 2, w = box.getWidth() + 16;
         card(g, x, y, w, h, 0x50000000);
-        frame(g, x, y, w, h, box.isFocused() ? 0xB0C9A24A : EDGE);
+        frame(g, x, y, w, h, box.isFocused() ? 0x80C9A24A : EDGE);
+        // The game hides a field's hint once it has focus; ours start focused, so keep the example in view until typing starts.
+        String hint = HINTS.get(box);
+        if (hint != null && box.isFocused() && box.getValue().isEmpty())
+            text(g, Minecraft.getInstance().font, clip(Minecraft.getInstance().font, hint, box.getWidth() - 8), box.getX() + 7, box.getY(), FAINT);
     }
 
     // ------------------------------------------------------------------ motion

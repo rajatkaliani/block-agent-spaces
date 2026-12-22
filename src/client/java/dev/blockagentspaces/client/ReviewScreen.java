@@ -33,11 +33,11 @@ final class ReviewScreen extends UiScreen {
     private int panelY() { return 6; }
     private int panelH() { return height - 12; }
     private int listTop() { return panelY() + 74; }
-    private int listRows() { return Math.max(2, (panelH() - 74 - 78) / 10); }
+    private int listRows() { return Math.max(2, (panelH() - 74 - 96) / 10); }
     private boolean decidable() { return run.found() && !run.status().equals("RUNNING") && run.decision().equals("PENDING"); }
 
     @Override protected void init() {
-        int x = panelX(), w = panelW(), by = panelY() + panelH() - 44;
+        int x = panelX(), w = panelW(), by = panelY() + panelH() - 62;
         String typed = note == null ? "" : note.getValue();
         note = Ui.field(font, x + 10, by - 2, w - 20, 18, "Note for the agent (needed to send work back)");
         note.setMaxLength(400);
@@ -105,7 +105,7 @@ final class ReviewScreen extends UiScreen {
             if (summaryRows > 0) Ui.wrapped(g, font, run.summary(), x + 10, listTop() + (fileRows + 1) * 10, w - 20, Ui.DIM, summaryRows);
         }
 
-        int hy = y + h - 60;
+        int hy = y + h - 78;
         if (!refusal.isEmpty()) Ui.text(g, font, Ui.clip(font, refusal, w - 20), x + 10, hy, Ui.ALERT);
         else if (!decidable()) Ui.text(g, font, Ui.clip(font, next(), w - 20), x + 10, hy, Ui.DIM);
         else Ui.text(g, font, Ui.clip(font, "Accept marks this reviewed. It does not merge; merging " + (run.branch().isBlank() ? "the branch" : run.branch()) + " stays with you.", w - 20), x + 10, hy, Ui.FAINT);
