@@ -1,0 +1,82 @@
+{
+ "elements": [
+  {
+   "faces": {
+    "down": {
+     "texture": "#s",
+     "tintindex": 0,
+     "uv": [
+      12.5,
+      12.5,
+      15.5,
+      15.5
+     ]
+    },
+    "east": {
+     "texture": "#s",
+     "tintindex": 0,
+     "uv": [
+      12.5,
+      12.5,
+      15.5,
+      15.5
+     ]
+    },
+    "north": {
+     "texture": "#s",
+     "tintindex": 0,
+     "uv": [
+      12.5,
+      12.5,
+      15.5,
+      15.5
+     ]
+    },
+    "south": {
+     "texture": "#s",
+     "tintindex": 0,
+     "uv": [
+      12.5,
+      12.5,
+      15.5,
+      15.5
+     ]
+    },
+    "up": {
+     "texture": "#s",
+     "tintindex": 0,
+     "uv": [
+      12.5,
+      12.5,
+      15.5,
+      15.5
+     ]
+    },
+    "west": {
+     "texture": "#s",
+     "tintindex": 0,
+     "uv": [
+      12.5,
+      12.5,
+      15.5,
+      15.5
+     ]
+    }
+   },
+   "from": [
+    7.6,
+    0,
+    7.6
+   ],
+   "to": [
+    8.4,
+    16,
+    8.4
+   ]
+  }
+ ],
+ "textures": {
+  "particle": "block_agent_spaces:item/swatches",
+  "s": "block_agent_spaces:item/swatches"
+ }
+}
