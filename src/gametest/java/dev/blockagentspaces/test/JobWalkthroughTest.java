@@ -42,6 +42,7 @@ public final class JobWalkthroughTest implements FabricClientGameTest {
             // Job 6: a fresh install asks what to do next.
             askSetup(context);
             context.takeScreenshot("1-setup-fresh-install");
+            context.waitTicks(220); // let the answer fade from chat before the room is photographed
 
             realTeam();
             context.waitTicks(80);
@@ -60,6 +61,7 @@ public final class JobWalkthroughTest implements FabricClientGameTest {
 
             askSetup(context);
             context.takeScreenshot("2-setup-runner-connected");
+            context.waitTicks(220);
 
             ground(context, world, "3-give-work", 0, 1, 12, 180, -4, () -> context.runOnClient(client -> BlockAgentSpacesClient.openGiveWork()));
             ground(context, world, "4-needs-me", 0, 1, 12, 180, -4, () -> context.runOnClient(client -> BlockAgentSpacesClient.openNext()));
