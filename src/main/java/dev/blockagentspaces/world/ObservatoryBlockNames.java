@@ -13,7 +13,9 @@ public final class ObservatoryBlockNames {
 
     public static final Map<String, Integer> LIGHT = new LinkedHashMap<>();
     static {
-        for (String name : new String[] {DECK, DECK_INLAY, WALL, BOARD, PLINTH}) LIGHT.put(name, 0);
+        for (String name : new String[] {DECK, WALL, BOARD, PLINTH}) LIGHT.put(name, 0);
+        // The inlaid ring and path glow faintly so the deck can be found and crossed at night.
+        LIGHT.put(DECK_INLAY, 7);
         LIGHT.put(BRASS, 4);
         LIGHT.put(LAMP_IDLE, 4); LIGHT.put(LAMP_WORKING, 13); LIGHT.put(LAMP_BLOCKED, 15);
         LIGHT.put(LAMP_REVIEWING, 11); LIGHT.put(LAMP_COMPLETE, 9); LIGHT.put(LAMP_UNKNOWN, 0);

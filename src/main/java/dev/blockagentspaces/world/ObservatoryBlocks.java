@@ -34,7 +34,9 @@ public final class ObservatoryBlocks {
 
     private static void block(String name, int light) {
         ResourceKey<Block> key = ResourceKey.create(Registries.BLOCK, id(name));
-        Block block = new Block(BlockBehaviour.Properties.of().setId(key).strength(1.5f, 6.0f).lightLevel(state -> light));
+        Block block = new Block(BlockBehaviour.Properties.of().setId(key).strength(1.5f, 6.0f).lightLevel(state -> light)
+            // Nothing spawns on the observatory, so a quiet deck at night stays safe to stand on.
+            .isValidSpawn((state, level, position, type) -> false));
         Registry.register(BuiltInRegistries.BLOCK, key, block);
         ResourceKey<Item> itemKey = ResourceKey.create(Registries.ITEM, id(name));
         Registry.register(BuiltInRegistries.ITEM, itemKey, new BlockItem(block, new Item.Properties().setId(itemKey).useBlockDescriptionPrefix()));
