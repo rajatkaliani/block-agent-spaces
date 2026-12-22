@@ -2,7 +2,7 @@ package dev.blockagentspaces.bridge;
 
 import java.util.*;
 
-/** Small dependency-free parser for deliberately flat bridge request payloads. */
+/** Small dependency-free parser for bridge request payloads: strings, integers, booleans, and shallow lists and objects of them. */
 final class Json {
     private Json() { }
     static Map<String, Object> object(String body) {
@@ -27,6 +27,36 @@ final class Json {
         }
         return List.copyOf(result);
     }
+    /** A flat object of text values, such as a graph node's attributes or a runner's checks. */
+    static Map<String, String> optionalStringMap(Map<String, Object> object, String key, int maxEntries, int maxValueLength) {
+        if (!object.containsKey(key)) return Map.of();
+        if (!(object.get(key) instanceof Map<?, ?> raw)) throw new IllegalArgumentException(key + " must be an object of strings");
+        if (raw.size() > maxEntries) throw new IllegalArgumentException(key + " has too many entries");
+        Map<String, String> result = new LinkedHashMap<>();
+        for (Map.Entry<?, ?> entry : raw.entrySet()) {
+            if (!(entry.getValue() instanceof String text)) throw new IllegalArgumentException(key + " must be an object of strings");
+            result.put(validateText((String) entry.getKey(), key, 64, false), validateText(text, key, maxValueLength, true));
+        }
+        return result;
+    }
+    @SuppressWarnings("unchecked")
+    static List<Map<String, Object>> optionalObjects(Map<String, Object> object, String key, int maxItems) {
+        if (!object.containsKey(key)) return List.of();
+        if (!(object.get(key) instanceof List<?> values)) throw new IllegalArgumentException(key + " must be an array of objects");
+        if (values.size() > maxItems) throw new IllegalArgumentException(key + " has too many entries");
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (Object value : values) {
+            if (!(value instanceof Map<?, ?> item)) throw new IllegalArgumentException(key + " must be an array of objects");
+            result.add((Map<String, Object>) item);
+        }
+        return result;
+    }
+    static boolean optionalBoolean(Map<String, Object> object, String key) {
+        Object value = object.get(key);
+        if (value == null) return false;
+        if (!(value instanceof Boolean flag)) throw new IllegalArgumentException(key + " must be true or false");
+        return flag;
+    }
     static long requiredLong(Map<String, Object> object, String key) {
         Object value = object.get(key);
         if (!(value instanceof Long number)) throw new IllegalArgumentException(key + " must be an integer");
@@ -50,38 +80,55 @@ final class Json {
     }
 
     private static final class Parser {
+        private static final int MAX_DEPTH = 4;
         private final String source;
         private int cursor;
+        private int depth;
         Parser(String source) {
             if (source == null || source.isBlank()) throw new IllegalArgumentException("request body must be a JSON object");
             this.source = source;
         }
         Map<String, Object> object() {
-            whitespace(); expect('{');
+            whitespace();
+            Map<String, Object> result = nested();
+            end();
+            return result;
+        }
+        private Map<String, Object> nested() {
+            expect('{');
+            if (++depth > MAX_DEPTH) throw new IllegalArgumentException("JSON is nested too deeply");
             Map<String, Object> result = new LinkedHashMap<>();
             whitespace();
-            if (take('}')) { end(); return result; }
+            if (take('}')) { depth--; return result; }
             while (true) {
                 whitespace(); String key = string(); whitespace(); expect(':'); whitespace();
-                if (result.putIfAbsent(key, value()) != null) throw new IllegalArgumentException("duplicate key: " + key);
+                Object value = value();
+                if (result.containsKey(key)) throw new IllegalArgumentException("duplicate key: " + key);
+                // An explicit null means the same as leaving the field out.
+                if (value != null) result.put(key, value);
                 whitespace();
-                if (take('}')) { end(); return result; }
+                if (take('}')) { depth--; return result; }
                 expect(',');
             }
         }
         private Object value() {
             if (peek('"')) return string();
-            if (peek('[')) return stringArray();
+            if (peek('[')) return array();
+            if (peek('{')) return nested();
+            if (source.startsWith("true", cursor)) { cursor += 4; return Boolean.TRUE; }
+            if (source.startsWith("false", cursor)) { cursor += 5; return Boolean.FALSE; }
+            if (source.startsWith("null", cursor)) { cursor += 4; return null; }
             if (cursor < source.length() && (source.charAt(cursor) == '-' || Character.isDigit(source.charAt(cursor)))) return number();
             throw new IllegalArgumentException("unsupported JSON value");
         }
-        private List<String> stringArray() {
-            expect('['); whitespace(); List<String> result = new ArrayList<>();
-            if (take(']')) return result;
+        private List<Object> array() {
+            expect('[');
+            if (++depth > MAX_DEPTH) throw new IllegalArgumentException("JSON is nested too deeply");
+            whitespace(); List<Object> result = new ArrayList<>();
+            if (take(']')) { depth--; return result; }
             while (true) {
-                whitespace(); if (!peek('"')) throw new IllegalArgumentException("arrays may contain only strings");
-                result.add(string()); whitespace();
-                if (take(']')) return result;
+                whitespace(); result.add(value()); whitespace();
+                if (take(']')) { depth--; return result; }
                 expect(',');
             }
         }
