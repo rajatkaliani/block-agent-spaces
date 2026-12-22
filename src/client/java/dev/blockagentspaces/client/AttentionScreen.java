@@ -1,5 +1,6 @@
 package dev.blockagentspaces.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.blockagentspaces.network.ConversationPayloads;
 import dev.blockagentspaces.network.TeamPayloads;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -15,7 +16,9 @@ import java.util.UUID;
 
 /** Answers the agent that has been waiting longest: its question, its choices, one key each. */
 final class AttentionScreen extends Screen {
-    private static final int TAB_KEY = 258;
+    /** Key codes are not in order in this version of the game, so the number keys are listed. */
+    private static final java.util.List<Integer> OPTION_KEYS = java.util.List.of(InputConstants.KEY_1, InputConstants.KEY_2, InputConstants.KEY_3, InputConstants.KEY_4, InputConstants.KEY_5, InputConstants.KEY_6);
+    private static final int TAB_KEY = InputConstants.KEY_TAB;
     private final String agentId;
     private final String needId;
     private EditBox reply;
@@ -99,7 +102,7 @@ final class AttentionScreen extends Screen {
         if (event.key() == TAB_KEY) { next(); return true; }
         if (event.isConfirmation() && reply != null && !reply.getValue().isBlank()) { send(reply.getValue().trim()); return true; }
         if (question() && m != null && reply != null && reply.getValue().isEmpty()) {
-            int index = event.key() - 49;
+            int index = OPTION_KEYS.indexOf(event.key());
             if (index >= 0 && index < m.options().size()) { answer(m.options().get(index)); return true; }
         }
         return super.keyPressed(event);

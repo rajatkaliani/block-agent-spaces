@@ -1,5 +1,6 @@
 package dev.blockagentspaces.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.blockagentspaces.network.ConversationPayloads;
 import dev.blockagentspaces.network.GraphPayloads;
 import java.util.ArrayList;
@@ -27,8 +28,8 @@ final class ConversationScreen extends Screen {
     private static final Pattern TICKET_ID = Pattern.compile("[a-z][a-z0-9-]{0,63}");
     private static final Pattern INSPECTION_REQUEST = Pattern.compile("^inspect:\\s*([a-z][a-z0-9-]{0,63})$", Pattern.CASE_INSENSITIVE);
     // GLFW key values are part of Minecraft's input contract, but GLFW is not exposed to mod compilation.
-    private static final int ENTER_KEY = 257;
-    private static final int KEYPAD_ENTER_KEY = 335;
+    private static final int ENTER_KEY = InputConstants.KEY_RETURN;
+    private static final int KEYPAD_ENTER_KEY = InputConstants.KEY_NUMPADENTER;
     private ConversationPayloads.Open context;
     private final Screen parent;
     private final List<NotebookMessage> messages;

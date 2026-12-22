@@ -1,5 +1,6 @@
 package dev.blockagentspaces.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.blockagentspaces.network.TeamPayloads;
 import dev.blockagentspaces.team.Looks;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -18,7 +19,7 @@ import java.util.List;
  * The arrow keys or Tab choose who; a free agent is suggested, and new agents are one row away.
  */
 final class GiveWorkScreen extends Screen {
-    private static final int ROW = 13, TAB_KEY = 258;
+    private static final int ROW = 13, TAB_KEY = InputConstants.KEY_TAB;
 
     private record Target(String agentId, String provider, String label, String note, String icon, int colour, boolean ready) { }
 

@@ -1,5 +1,6 @@
 package dev.blockagentspaces.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.blockagentspaces.BlockAgentSpacesMod;
 import dev.blockagentspaces.network.ConversationPayloads;
 import dev.blockagentspaces.network.GraphPayloads;
@@ -21,10 +22,10 @@ public final class BlockAgentSpacesClient implements ClientModInitializer {
 
     @Override public void onInitializeClient() {
         KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath(BlockAgentSpacesMod.MOD_ID, "main"));
-        giveWork = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.block_agent_spaces.give_work", 71, category));
-        needsMe = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.block_agent_spaces.needs_me", 78, category));
-        graph = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.block_agent_spaces.graph", 75, category));
-        strip = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.block_agent_spaces.team", 72, category));
+        giveWork = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.block_agent_spaces.give_work", InputConstants.KEY_G, category));
+        needsMe = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.block_agent_spaces.needs_me", InputConstants.KEY_N, category));
+        graph = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.block_agent_spaces.graph", InputConstants.KEY_K, category));
+        strip = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.block_agent_spaces.team", InputConstants.KEY_H, category));
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(BlockAgentSpacesMod.MOD_ID, "team"), TeamHud::extract);
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {

@@ -1,5 +1,6 @@
 package dev.blockagentspaces.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.blockagentspaces.network.TeamPayloads;
 import dev.blockagentspaces.team.Freshness;
 import dev.blockagentspaces.team.Looks;
@@ -123,7 +124,7 @@ final class ReviewScreen extends Screen {
 
     @Override public boolean keyPressed(KeyEvent event) {
         if (note == null || !note.isFocused()) {
-            if (event.key() == 79) { showOutput = !showOutput; fileScroll = 0; return true; }
+            if (event.key() == InputConstants.KEY_O) { showOutput = !showOutput; fileScroll = 0; return true; }
         }
         return super.keyPressed(event);
     }

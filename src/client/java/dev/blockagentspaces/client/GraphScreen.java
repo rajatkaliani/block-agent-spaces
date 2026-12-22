@@ -1,5 +1,6 @@
 package dev.blockagentspaces.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.blockagentspaces.network.GraphPayloads;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -167,7 +168,7 @@ final class GraphScreen extends Screen {
     }
 
     @Override public boolean keyPressed(KeyEvent event) {
-        if (event.key() == 257 || event.key() == 335) {
+        if (event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER) {
             String query = search == null ? "" : search.getValue().trim();
             if (!query.isEmpty() && search.isFocused()) {
                 if (showAgents) filteredAgents().stream().findFirst().ifPresent(agent -> ClientPlayNetworking.send(new GraphPayloads.OpenAgent(agent.id())));
