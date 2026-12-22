@@ -57,11 +57,11 @@ public final class WorkspaceBuilder {
         Optional<WorkspaceInstallationStore.Snapshot> saved = store.installationFor(level, player.getUUID());
         boolean refreshed = saved.isPresent();
         BlockPos origin;
-        Map<BlockPos, BlockState> previous;
+        Map<BlockPos, String> previous;
 
         if (saved.isPresent()) {
             origin = saved.get().origin();
-            previous = saved.get().expected();
+            previous = saved.get().recorded();
         } else {
             FlatPatchPlanner.Result plan = FlatPatchPlanner.plan(new MinecraftSurface(level), player.getBlockX(), player.getBlockZ());
             if (!plan.isSuitable()) return new BuildResult(false, false, plan.problem(), 0, 0, 0);
@@ -98,7 +98,7 @@ public final class WorkspaceBuilder {
             BlockPos origin = entry.getValue().origin();
             String focusedAgentId = selectedAgentId(entry.getValue().focusedAgentId(), state);
             Map<BlockPos, BlockState> target = createLayout(origin, state, focusedAgentId);
-            if (ownershipConflict(level, target, entry.getValue().expected()) != null) {
+            if (ownershipConflict(level, target, entry.getValue().recorded()) != null) {
                 protectedFromOverwrite++;
                 continue;
             }
@@ -115,12 +115,13 @@ public final class WorkspaceBuilder {
     }
 
     /** The first build needs air. Later rebuilds may only change blocks that this installation recorded. */
-    private String ownershipConflict(ServerLevel level, Map<BlockPos, BlockState> target, Map<BlockPos, BlockState> previous) {
+    private String ownershipConflict(ServerLevel level, Map<BlockPos, BlockState> target, Map<BlockPos, String> previous) {
         for (Map.Entry<BlockPos, BlockState> entry : target.entrySet()) {
             BlockState actual = level.getBlockState(entry.getKey());
-            BlockState owned = previous.get(entry.getKey());
-            boolean permitted = ManagedBlockOwnership.mayReplace(owned != null, owned != null && actual.equals(owned), actual.isAir());
-            if (!permitted) return owned == null
+            String recorded = previous.get(entry.getKey());
+            // Fences reconnecting or a lectern receiving its book are the game's doing, not a player edit.
+            boolean stillOurs = recorded != null && ManagedBlockOwnership.matchesRecorded(recorded, ManagedBlockOwnership.describe(actual.toString()));
+            if (!ManagedBlockOwnership.mayReplace(recorded != null, stillOurs, actual.isAir())) return recorded == null
                 ? "The planned installation overlaps a player block at " + describe(entry.getKey()) + ". Move to a clear flat patch; nothing was changed."
                 : "A player change was found at " + describe(entry.getKey()) + ". Refresh stopped without replacing it.";
         }
@@ -421,7 +422,9 @@ public final class WorkspaceBuilder {
 
     private void apply(ServerLevel level, Map<BlockPos, BlockState> target) {
         target.forEach((position, state) -> {
-            if (!level.getBlockState(position).equals(state)) level.setBlock(position, state, 3);
+            // A block that only differs in what the game adjusts by itself is left alone, so nothing flickers.
+            String actual = ManagedBlockOwnership.describe(level.getBlockState(position).toString());
+            if (!ManagedBlockOwnership.matchesRecorded(ManagedBlockOwnership.describe(state.toString()), actual)) level.setBlock(position, state, 3);
         });
     }
 

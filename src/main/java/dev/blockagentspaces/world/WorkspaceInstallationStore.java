@@ -7,8 +7,6 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.datafix.DataFixTypes;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.saveddata.SavedDataType;
@@ -66,17 +64,17 @@ final class WorkspaceInstallationStore extends SavedData {
     }
 
     private Snapshot snapshot(Installation installation) {
-        Map<BlockPos, BlockState> expected = new HashMap<>();
-        installation.ownedBlocks.forEach((packedPosition, blockId) -> {
+        Map<BlockPos, String> recorded = new HashMap<>();
+        installation.ownedBlocks.forEach((packedPosition, description) -> {
             try {
-                Identifier identifier = Identifier.tryParse(blockId);
-                Block block = identifier == null ? null : BuiltInRegistries.BLOCK.getValue(identifier);
-                if (block != null) expected.put(BlockPos.of(Long.parseLong(packedPosition)), block.defaultBlockState());
+                // Older saves hold only the block id; newer ones hold the full state. Both are understood.
+                Identifier identifier = Identifier.tryParse(ManagedBlockOwnership.blockId(description));
+                if (identifier != null && BuiltInRegistries.BLOCK.containsKey(identifier)) recorded.put(BlockPos.of(Long.parseLong(packedPosition)), description);
             } catch (IllegalArgumentException ignored) {
                 // A corrupt or obsolete entry is not trusted as mod ownership.
             }
         });
-        return new Snapshot(new BlockPos(installation.originX, installation.originY, installation.originZ), expected, safeAgentId(installation.focusedAgentId));
+        return new Snapshot(new BlockPos(installation.originX, installation.originY, installation.originZ), recorded, safeAgentId(installation.focusedAgentId));
     }
 
     boolean focusInstallation(ServerLevel level, UUID playerId, String agentId) {
@@ -95,7 +93,7 @@ final class WorkspaceInstallationStore extends SavedData {
 
     void saveInstallation(ServerLevel level, UUID playerId, BlockPos origin, Map<BlockPos, BlockState> expected, String focusedAgentId) {
         Map<String, String> ownedBlocks = new HashMap<>();
-        expected.forEach((position, state) -> ownedBlocks.put(Long.toString(position.asLong()), BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString()));
+        expected.forEach((position, state) -> ownedBlocks.put(Long.toString(position.asLong()), ManagedBlockOwnership.describe(state.toString())));
         installations.put(playerId.toString(), new Installation(level.dimension().identifier().toString(), origin.getX(), origin.getY(), origin.getZ(), ownedBlocks, safeAgentId(focusedAgentId)));
         setDirty();
     }
@@ -106,7 +104,8 @@ final class WorkspaceInstallationStore extends SavedData {
         return cleaned.length() <= 128 ? cleaned : cleaned.substring(0, 128);
     }
 
-    record Snapshot(BlockPos origin, Map<BlockPos, BlockState> expected, String focusedAgentId) { }
+    /** {@code recorded} maps each managed position to the block this installation last placed there. */
+    record Snapshot(BlockPos origin, Map<BlockPos, String> recorded, String focusedAgentId) { }
 
     private record Installation(String dimension, int originX, int originY, int originZ, Map<String, String> ownedBlocks, String focusedAgentId) {
         Installation withFocusedAgentId(String agentId) { return new Installation(dimension, originX, originY, originZ, ownedBlocks, agentId); }
