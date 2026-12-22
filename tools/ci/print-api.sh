@@ -3,7 +3,7 @@
 # from the compile classpath. Delete api-classes.txt to switch this step off.
 set -uo pipefail
 list="tools/ci/api-classes.txt"
-jars="$(find "$HOME/.gradle" .gradle -name '*.jar' 2>/dev/null | grep -E -i 'minecraft|fabric-' | tr '\n' ':')"
+jars="$(find "$HOME/.gradle" .gradle -name '*.jar' 2>/dev/null | grep -E -i 'minecraft|fabric-|joml' | tr '\n' ':')"
 echo "classpath jars: $(echo "$jars" | tr ':' '\n' | wc -l)"
 echo "$jars" | tr ':' '\n' | sed 's|.*/||' | sort -u | head -80
 while read -r line; do
