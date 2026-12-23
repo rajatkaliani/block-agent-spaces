@@ -23,7 +23,7 @@ Requires Minecraft Java **26.3** with Fabric, and JDK 25 to build.
 ```
 
 1. In a world, run `/blockagents start`. The observatory (41 by 31 blocks) is built resting above the ground near you. It replaces nothing and never overwrites a block you placed.
-2. Run `/blockagents setup`. It prints the command that starts the runner, with the right path filled in. The runner ships inside the mod and is written to `config/block_agent_spaces/` on first start:
+2. The setup screen opens by itself. It lists what is done and what is missing, updates as you fix things, and copies the exact command that starts the runner once you type your repo folder. Until a runner is connected with Claude or Codex signed in (or in practice mode), `G` shows this screen instead of taking work. `/blockagents setup` prints the same list in chat. The runner ships inside the mod and is written to `config/block_agent_spaces/` on first start:
 
    ```bash
    python3 "<game folder>/config/block_agent_spaces/block_agents_runner.py" --repo ~/code/my-app
