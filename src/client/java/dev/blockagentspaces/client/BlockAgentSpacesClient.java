@@ -37,6 +37,10 @@ public final class BlockAgentSpacesClient implements ClientModInitializer {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ClientTeam.clear());
 
         ClientPlayNetworking.registerGlobalReceiver(TeamPayloads.Status.TYPE, (payload, context) -> ClientTeam.receive(payload));
+        ClientPlayNetworking.registerGlobalReceiver(TeamPayloads.OpenSetup.TYPE, (payload, context) -> {
+            // Never on top of something the player is in the middle of.
+            if (context.client().gui.screen() == null) context.client().setScreenAndShow(new SetupScreen());
+        });
         ClientPlayNetworking.registerGlobalReceiver(TeamPayloads.RunDetail.TYPE, (payload, context) -> context.client().setScreenAndShow(new ReviewScreen(payload)));
         ClientPlayNetworking.registerGlobalReceiver(ConversationPayloads.Open.TYPE, (payload, context) -> {
             ConversationScreen screen = ConversationScreen.active();
@@ -58,7 +62,13 @@ public final class BlockAgentSpacesClient implements ClientModInitializer {
         });
     }
 
-    public static void openGiveWork() { Minecraft.getInstance().setScreenAndShow(new GiveWorkScreen("")); }
+    /** Giving work needs something that can do it: until setup is done, the key shows setup instead. */
+    public static void openGiveWork() {
+        TeamPayloads.Status status = ClientTeam.status();
+        Minecraft.getInstance().setScreenAndShow(status != null && !status.ready() ? new SetupScreen() : new GiveWorkScreen(""));
+    }
+
+    public static void openSetup() { Minecraft.getInstance().setScreenAndShow(new SetupScreen()); }
 
     /** Goes to whoever has been waiting on the player: questions first, then blocked, failed, and reviews. */
     public static void openNext() {

@@ -59,7 +59,7 @@ final class TeamHud {
         y += rows * (TILE_H + GAP);
 
         if (ordered.isEmpty()) {
-            String label = "Start your first agent";
+            String label = status.ready() ? "Start your first agent" : "Set up to start agents";
             Ui.card(g, MARGIN, y, Ui.width(font, key(BlockAgentSpacesClient.giveWork)) + Ui.width(font, label) + 26, 16, Ui.HUD);
             Ui.key(g, font, key(BlockAgentSpacesClient.giveWork), label, MARGIN + 5, y + 4);
             y += 19;

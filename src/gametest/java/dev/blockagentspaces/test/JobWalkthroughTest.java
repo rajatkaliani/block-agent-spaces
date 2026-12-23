@@ -40,6 +40,10 @@ public final class JobWalkthroughTest implements FabricClientGameTest {
             server.runCommand("execute as @p at @s run blockagents start");
             context.waitTicks(60);
             world.getConnection().waitForChunksRender();
+            // Job 6: starting for the first time with nothing set up shows what is missing, by itself.
+            context.takeScreenshot("1-setup-required");
+            context.getInput().pressKey(InputConstants.KEY_ESCAPE);
+            context.waitTicks(10);
             context.takeScreenshot("1-first-start-example-data");
             // Job 6: a fresh install asks what to do next.
             askSetup(context);
