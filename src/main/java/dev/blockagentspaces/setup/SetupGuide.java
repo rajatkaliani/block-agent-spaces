@@ -24,6 +24,39 @@ public final class SetupGuide {
         public String words() { return words; }
     }
 
+    /** Whether agents can be worked with yet, and if not, the one thing that stands in the way. */
+    public enum Readiness {
+        READY("Ready."),
+        PRACTICE("Ready in practice mode: no model is called."),
+        NO_RUNNER("The runner is not started."),
+        RUNNER_QUIET("The runner stopped answering."),
+        NOT_A_REPO("The runner is not pointed at a git repository."),
+        NO_AGENT_TOOL("Neither Claude nor Codex is signed in.");
+        private final String words;
+        Readiness(String words) { this.words = words; }
+        public String words() { return words; }
+        public boolean ready() { return this == READY || this == PRACTICE; }
+    }
+
+    /**
+     * Agents can be worked with once a runner is connected to a git repository and has an agent tool it can use:
+     * Claude or Codex signed in on this computer, or practice mode, which is ready by itself because it calls no model.
+     */
+    public static Readiness readiness(Optional<RunnerStatus> runner, TeamView.Source source) {
+        if (runner.isEmpty()) return Readiness.NO_RUNNER;
+        if (source.kind() == TeamView.SourceKind.RUNNER_OFFLINE) return Readiness.RUNNER_QUIET;
+        Map<String, String> checks = runner.get().checks();
+        for (String needed : new String[] {"git", "repo"}) if (checks.getOrDefault(needed, "ok").startsWith("missing")) return Readiness.NOT_A_REPO;
+        if (checks.getOrDefault("mode", "").contains("practice")) return Readiness.PRACTICE;
+        return RunnerStatus.ok(checks.get("claude")) || RunnerStatus.ok(checks.get("codex")) ? Readiness.READY : Readiness.NO_AGENT_TOOL;
+    }
+
+    /** The command that starts the runner, with the place it was written on this computer filled in. */
+    public static String startCommand(String runnerPath, String repo, boolean practice) {
+        String folder = repo == null || repo.isBlank() ? "/path/to/your/repo" : repo.trim();
+        return "python3 \"" + (runnerPath == null || runnerPath.isEmpty() ? "runner/block_agents_runner.py" : runnerPath) + "\" --repo \"" + folder.replace("\"", "") + "\"" + (practice ? " --practice" : "");
+    }
+
     public record Step(Mark mark, String title, String help) {
         public String line() { return "[" + mark.words() + "] " + title + (help.isEmpty() ? "" : " " + help); }
     }
@@ -79,7 +112,7 @@ public final class SetupGuide {
         }
         if (offline) return steps;
         long problems = steps.stream().filter(step -> step.mark() == Mark.PROBLEM).count();
-        if (problems > 0) steps.add(new Step(Mark.TODO, "Fix the " + (problems == 1 ? "problem" : problems + " problems") + " above, then run /blockagents setup again.", ""));
+        if (problems > 0) steps.add(new Step(Mark.TODO, "Fix the " + (problems == 1 ? "problem" : problems + " problems") + " above. This list updates by itself.", ""));
         else if (agents == 0) steps.add(new Step(Mark.TODO, "Give your first piece of work.", "Press G, type what should be done, press Enter."));
         else steps.add(new Step(Mark.DONE, "Everything is set up. " + agents + (agents == 1 ? " agent is" : " agents are") + " on the team.", "Press G to give work, N for what needs you."));
         return steps;

@@ -79,4 +79,21 @@ class SetupGuideTest {
         RunnerInstaller.install(folder.resolve("config"), "two".getBytes());
         assertEquals("two", Files.readString(Path.of(path)));
     }
+
+    @org.junit.jupiter.api.Test void agentsCannotBeWorkedWithUntilARunnerWithAnAgentToolIsConnected() {
+        TeamView.Source live = new TeamView.Source(TeamView.SourceKind.LIVE, 0, "live"), offline = new TeamView.Source(TeamView.SourceKind.RUNNER_OFFLINE, 90, "offline");
+        java.util.function.Function<java.util.Map<String, String>, java.util.Optional<RunnerStatus>> with = checks -> java.util.Optional.of(new RunnerStatus("runner", "my-app", checks, java.time.Instant.now()));
+        org.junit.jupiter.api.Assertions.assertEquals(SetupGuide.Readiness.NO_RUNNER, SetupGuide.readiness(java.util.Optional.empty(), live));
+        org.junit.jupiter.api.Assertions.assertEquals(SetupGuide.Readiness.NO_AGENT_TOOL, SetupGuide.readiness(with.apply(java.util.Map.of("git", "ok", "repo", "ok: my-app", "claude", "missing: run claude login", "codex", "missing: install codex")), live));
+        org.junit.jupiter.api.Assertions.assertEquals(SetupGuide.Readiness.READY, SetupGuide.readiness(with.apply(java.util.Map.of("git", "ok", "repo", "ok: my-app", "claude", "missing: run claude login", "codex", "ok: signed in")), live), "one agent tool is enough");
+        org.junit.jupiter.api.Assertions.assertEquals(SetupGuide.Readiness.NOT_A_REPO, SetupGuide.readiness(with.apply(java.util.Map.of("git", "ok", "repo", "missing: /tmp/x is not a git repository", "claude", "ok")), live));
+        org.junit.jupiter.api.Assertions.assertEquals(SetupGuide.Readiness.PRACTICE, SetupGuide.readiness(with.apply(java.util.Map.of("git", "ok", "repo", "ok: my-app", "practice", "ok", "mode", "warn: practice mode, no model is called")), live));
+        org.junit.jupiter.api.Assertions.assertEquals(SetupGuide.Readiness.RUNNER_QUIET, SetupGuide.readiness(with.apply(java.util.Map.of("claude", "ok")), offline), "what a silent runner last said does not count");
+        org.junit.jupiter.api.Assertions.assertTrue(SetupGuide.Readiness.PRACTICE.ready() && SetupGuide.Readiness.READY.ready() && !SetupGuide.Readiness.NO_AGENT_TOOL.ready());
+    }
+
+    @org.junit.jupiter.api.Test void theStartCommandNamesTheRunnerTheRepoAndPracticeMode() {
+        org.junit.jupiter.api.Assertions.assertEquals("python3 \"/games/config/block_agents_runner.py\" --repo \"~/code/my app\" --practice", SetupGuide.startCommand("/games/config/block_agents_runner.py", " ~/code/my app ", true));
+        org.junit.jupiter.api.Assertions.assertTrue(SetupGuide.startCommand("", "", false).endsWith("--repo \"/path/to/your/repo\""));
+    }
 }

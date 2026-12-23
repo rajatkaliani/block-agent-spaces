@@ -42,6 +42,7 @@ public final class BlockAgentSpacesMod implements ModInitializer {
         ObservatoryBlocks.register();
         PayloadTypeRegistry.clientboundPlay().register(TeamPayloads.Status.TYPE, TeamPayloads.Status.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(TeamPayloads.RunDetail.TYPE, TeamPayloads.RunDetail.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(TeamPayloads.OpenSetup.TYPE, TeamPayloads.OpenSetup.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(TeamPayloads.GiveWork.TYPE, TeamPayloads.GiveWork.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(TeamPayloads.Answer.TYPE, TeamPayloads.Answer.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(TeamPayloads.Decide.TYPE, TeamPayloads.Decide.CODEC);

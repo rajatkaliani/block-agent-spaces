@@ -26,9 +26,21 @@ public final class TeamPayloads {
     /** A named setup check from the runner, such as git or Claude: "ok: ...", "warn: ..." or "missing: ...". */
     public record Check(String name, String result) { }
 
+    /** One line of the setup list: mark is DONE, TODO, PROBLEM or WAS. */
+    public record Step(String mark, String title, String help) { }
+
+    /** Asks the client to show the setup screen: sent when the player starts or tries to use agents before setup is done. */
+    public record OpenSetup() implements CustomPacketPayload {
+        public static final Type<OpenSetup> TYPE = new Type<>(id("open_setup"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, OpenSetup> CODEC = StreamCodec.of((buf, p) -> { }, buf -> new OpenSetup());
+        @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
     public record Status(String sourceKind, String sourceLine, List<Member> members, List<Notice> notices,
                          boolean runnerSeen, String repo, List<Check> checks, String bridgeMode, int bridgePort,
-                         String repoPath, String worktrees, String repoWeb) implements CustomPacketPayload {
+                         String repoPath, String worktrees, String repoWeb, String readiness, String runnerPath, List<Step> steps) implements CustomPacketPayload {
+        /** True once agents can be worked with; see SetupGuide.Readiness. */
+        public boolean ready() { return readiness.equals("READY") || readiness.equals("PRACTICE"); }
         public static final Type<Status> TYPE = new Type<>(id("team_status"));
         public static final StreamCodec<RegistryFriendlyByteBuf, Status> CODEC = StreamCodec.of((buf, p) -> {
             put(buf, p.sourceKind, 32); put(buf, p.sourceLine, 128);
@@ -46,6 +58,9 @@ public final class TeamPayloads {
             for (Check c : p.checks.subList(0, Math.min(MAX_CHECKS, p.checks.size()))) { put(buf, c.name, 64); put(buf, c.result, 256); }
             put(buf, p.bridgeMode, 32); buf.writeVarInt(p.bridgePort);
             put(buf, p.repoPath, 1024); put(buf, p.worktrees, 1024); put(buf, p.repoWeb, 256);
+            put(buf, p.readiness, 32); put(buf, p.runnerPath, 1024);
+            buf.writeVarInt(Math.min(MAX_CHECKS, p.steps.size()));
+            for (Step s : p.steps.subList(0, Math.min(MAX_CHECKS, p.steps.size()))) { put(buf, s.mark, 16); put(buf, s.title, 256); put(buf, s.help, 1200); }
         }, buf -> {
             String kind = buf.readUtf(32), line = buf.readUtf(128);
             int count = bounded(buf.readVarInt(), MAX_MEMBERS);
@@ -60,8 +75,12 @@ public final class TeamPayloads {
             count = bounded(buf.readVarInt(), MAX_CHECKS);
             List<Check> checks = new ArrayList<>(count);
             for (int i = 0; i < count; i++) checks.add(new Check(buf.readUtf(64), buf.readUtf(256)));
-            return new Status(kind, line, List.copyOf(members), List.copyOf(notices), runnerSeen, repo, List.copyOf(checks), buf.readUtf(32), buf.readVarInt(),
-                buf.readUtf(1024), buf.readUtf(1024), buf.readUtf(256));
+            String mode = buf.readUtf(32); int port = buf.readVarInt();
+            String repoPath = buf.readUtf(1024), worktrees = buf.readUtf(1024), repoWeb = buf.readUtf(256), readiness = buf.readUtf(32), runnerPath = buf.readUtf(1024);
+            count = bounded(buf.readVarInt(), MAX_CHECKS);
+            List<Step> steps = new ArrayList<>(count);
+            for (int i = 0; i < count; i++) steps.add(new Step(buf.readUtf(16), buf.readUtf(256), buf.readUtf(1200)));
+            return new Status(kind, line, List.copyOf(members), List.copyOf(notices), runnerSeen, repo, List.copyOf(checks), mode, port, repoPath, worktrees, repoWeb, readiness, runnerPath, List.copyOf(steps));
         });
         @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }

@@ -25,6 +25,7 @@ public final class BlockAgentsCommands {
     private static String runnerPath = "";
     /** Where the runner script was written on this computer, for the setup help to name. */
     public static void runnerPath(String path) { runnerPath = path == null ? "" : path; }
+    public static String runnerPath() { return runnerPath; }
     private BlockAgentsCommands() { }
     public static void register(WorldState state, LocalBridge bridge, WorkspaceBuilder builder) {
         workspaceBuilder = builder;
@@ -57,6 +58,9 @@ public final class BlockAgentsCommands {
     private static int start(CommandSourceStack source, WorldState state, LocalBridge bridge) {
         int built = build(source, state);
         if (built != 0) tell(source, bridgeGuidance(bridge));
+        // First use: if agents cannot be worked with yet, say so now with what is missing, rather than on the first failed try.
+        if (built != 0 && source.getPlayer() != null && !SetupGuide.readiness(state.runner(), TeamView.of(state, java.time.Instant.now()).source()).ready())
+            dev.blockagentspaces.team.TeamBroadcaster.promptSetup(source.getPlayer());
         return built;
     }
     private static int inspect(CommandSourceStack source, AgentCommunicationService communication, String reference) {

@@ -1,6 +1,8 @@
 package dev.blockagentspaces.team;
 
 import dev.blockagentspaces.bridge.LocalBridge;
+import dev.blockagentspaces.command.BlockAgentsCommands;
+import dev.blockagentspaces.setup.SetupGuide;
 import dev.blockagentspaces.model.Agent;
 import dev.blockagentspaces.model.HumanRequest;
 import dev.blockagentspaces.model.Run;
@@ -39,8 +41,14 @@ public final class TeamBroadcaster {
     }
 
     public void registerReceivers() {
-        ServerPlayNetworking.registerGlobalReceiver(TeamPayloads.GiveWork.TYPE, (payload, context) ->
-            tell(context.player(), desk.giveWork(payload.agentId(), payload.newName(), payload.provider(), payload.title())));
+        ServerPlayNetworking.registerGlobalReceiver(TeamPayloads.GiveWork.TYPE, (payload, context) -> {
+            // Work is only taken once there is a runner that can do it; until then the player is shown what is missing.
+            SetupGuide.Readiness readiness = readiness(Instant.now());
+            if (!readiness.ready()) {
+                tell(context.player(), TeamDesk.Outcome.refused("Finish setup first. " + readiness.words()));
+                promptSetup(context.player());
+            } else tell(context.player(), desk.giveWork(payload.agentId(), payload.newName(), payload.provider(), payload.title()));
+        });
         ServerPlayNetworking.registerGlobalReceiver(TeamPayloads.Answer.TYPE, (payload, context) ->
             tell(context.player(), desk.answer(payload.requestId(), payload.text())));
         ServerPlayNetworking.registerGlobalReceiver(TeamPayloads.Decide.TYPE, (payload, context) ->
@@ -49,6 +57,13 @@ public final class TeamBroadcaster {
             tell(context.player(), desk.agentAction(payload.agentId(), payload.action())));
         ServerPlayNetworking.registerGlobalReceiver(TeamPayloads.RunRequest.TYPE, (payload, context) ->
             ServerPlayNetworking.send(context.player(), runDetail(payload.agentId())));
+    }
+
+    public SetupGuide.Readiness readiness(Instant now) { return SetupGuide.readiness(state.runner(), TeamView.of(state, now).source()); }
+
+    /** Shows the setup screen to a player, when their game has this mod. */
+    public static void promptSetup(ServerPlayer player) {
+        if (ServerPlayNetworking.canSend(player, TeamPayloads.OpenSetup.TYPE)) ServerPlayNetworking.send(player, new TeamPayloads.OpenSetup());
     }
 
     public void tick(MinecraftServer server) {
@@ -85,7 +100,10 @@ public final class TeamBroadcaster {
         return new TeamPayloads.Status(view.source().kind().name(), view.source().line(), members, notices, state.runner().isPresent(),
             state.runner().map(runner -> runner.repo()).orElse(""), checks, bridge.mutationMode(), bridge.port(),
             state.runner().map(runner -> whole(runner.path(), 1024)).orElse(""), state.runner().map(runner -> whole(runner.worktrees(), 1024)).orElse(""),
-            state.runner().map(runner -> whole(runner.web(), 256)).orElse(""));
+            state.runner().map(runner -> whole(runner.web(), 256)).orElse(""),
+            SetupGuide.readiness(state.runner(), view.source()).name(), whole(BlockAgentsCommands.runnerPath(), 1024),
+            SetupGuide.steps(bridge.isRunning(), bridge.port(), state.runner(), view.source(), state.agents().size(), BlockAgentsCommands.runnerPath()).stream()
+                .map(step -> new TeamPayloads.Step(step.mark().name(), step.title(), step.help())).toList());
     }
 
     /** A place cut short would be a different place, so one that does not fit is not sent at all. */
