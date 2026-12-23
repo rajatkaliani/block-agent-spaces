@@ -82,7 +82,7 @@ final class SetupScreen extends UiScreen {
         }
         g.disableScissor();
 
-        Ui.text(g, font, Ui.clip(font, said.isEmpty() ? "Paste the command into a terminal. This list updates by itself; the game never asks for a password or key." : said, w - 20), x + 10, y + h - 74, said.isEmpty() ? Ui.FAINT : Ui.GREEN);
+        Ui.text(g, font, Ui.clip(font, said.isEmpty() ? "Paste it into a terminal. This list updates by itself. No key is ever asked for." : said, w - 20), x + 10, y + h - 74, said.isEmpty() ? Ui.FAINT : Ui.GREEN);
         int kx = Ui.key(g, font, "Enter", ready ? "Give work" : "Copy start command", x + 10, y + h - 15);
         Ui.key(g, font, "Esc", ready ? "Close" : "Later", kx, y + h - 15);
         super.extractRenderState(g, mx, my, delta);
