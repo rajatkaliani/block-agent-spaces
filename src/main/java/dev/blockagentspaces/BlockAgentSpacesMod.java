@@ -1,6 +1,4 @@
-
-    private static long workMicros, worstMicros;
-    private static int workTicks;package dev.blockagentspaces;
+package dev.blockagentspaces;
 
 import dev.blockagentspaces.bridge.LocalBridge;
 import dev.blockagentspaces.command.BlockAgentsCommands;
@@ -29,6 +27,8 @@ import org.slf4j.LoggerFactory;
 public final class BlockAgentSpacesMod implements ModInitializer {
     public static final String MOD_ID = "block_agent_spaces";
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+    private static long workMicros, worstMicros;
+    private static int workTicks;
     private final WorldState worldState = new WorldState();
     private final WorkspaceBuilder workspaceBuilder = new WorkspaceBuilder();
     private final WorkspaceAutoRefresher autoRefresher = new WorkspaceAutoRefresher(worldState, workspaceBuilder);
