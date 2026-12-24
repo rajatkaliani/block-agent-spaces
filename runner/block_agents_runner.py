@@ -697,7 +697,11 @@ class Runner(Host):
             self.seen_messages.add(message.get("id", ""))
             record = self.agents.get(message.get("to", ""))
             if record and message.get("from") == PLAYER and message.get("body", "").strip():
-                previous = f"Earlier task: {record.last_title.splitlines()[0]}\n\n" if record.last_title else ""
+                # The last title may itself be a follow-up; keep only the task it began with, said once.
+                first = record.last_title.splitlines()[0] if record.last_title else ""
+                while first.startswith("Earlier task: "):
+                    first = first[len("Earlier task: "):]
+                previous = f"Earlier task: {first}\n\n" if first and not first.startswith("The person says: ") else ""
                 self.assign(record, previous + "The person says: " + message["body"].strip(), task_id=record.last_task)
 
     def step(self) -> None:
