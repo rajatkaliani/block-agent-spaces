@@ -133,9 +133,11 @@ public final class JobWalkthroughTest implements FabricClientGameTest {
         } catch (java.io.IOException | InterruptedException e) {
             throw new IllegalStateException(e);
         }
-        context.runOnClient(client -> BlockAgentSpacesClient.openSetup());
+        // All but the last letter is filled in, and the last is typed, so the field is known to take typing here.
+        String folder = repo.toString();
+        context.runOnClient(client -> BlockAgentSpacesClient.openSetup(folder.substring(0, folder.length() - 1)));
         context.waitTicks(10);
-        context.getInput().typeChars(repo.toString());
+        context.getInput().typeChars(folder.substring(folder.length() - 1));
         context.waitTicks(5);
         context.takeScreenshot("10-setup-folder-typed");
         context.getInput().pressKey(InputConstants.KEY_TAB);

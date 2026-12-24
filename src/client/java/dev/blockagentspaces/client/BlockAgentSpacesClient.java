@@ -79,6 +79,9 @@ public final class BlockAgentSpacesClient implements ClientModInitializer {
     /** What the game last said about setup, for example READY or NO_RUNNER; empty before it has said anything. */
     public static String readiness() { TeamPayloads.Status status = ClientTeam.status(); return status == null ? "" : status.readiness(); }
 
+    /** The setup screen with a repo folder already filled in. */
+    public static void openSetup(String folder) { SetupScreen.folder(folder); openSetup(); }
+
     public static void openSetup() { Minecraft.getInstance().setScreenAndShow(new SetupScreen()); }
 
     /** Goes to whoever has been waiting on the player: questions first, then blocked, failed, and reviews. */

@@ -20,6 +20,9 @@ import java.util.List;
  */
 final class SetupScreen extends UiScreen {
     private static String lastRepo = "";
+
+    /** Opens with this folder already in the field. */
+    static void folder(String folder) { lastRepo = folder == null ? "" : folder; }
     private EditBox repo;
     private FlatButton startButton, practiceButton;
     private String said = "";
@@ -94,7 +97,7 @@ final class SetupScreen extends UiScreen {
             : RunnerProcess.alive() && !ready ? "Starting the runner on " + RunnerProcess.repoName() + (RunnerProcess.inPractice() ? " in practice mode…" : "…")
             : RunnerProcess.alive() ? "The game started the runner on " + RunnerProcess.repoName() + ". It stops when you leave the world."
             : !RunnerProcess.canStartHere() ? "The runner has to be started on the computer that hosts this world. Copy the command there."
-            : "Type your repo folder and press Enter. The game starts the runner for you; no key is ever asked for.";
+            : "Type your repo folder and press Enter. The game starts the runner for you.";
         Ui.text(g, font, Ui.clip(font, where, w - 20), x + 10, y + h - 74, !said.isEmpty() ? saidColour : !failure.isEmpty() ? Ui.ALERT : RunnerProcess.alive() ? Ui.GREEN : Ui.FAINT);
         int kx = Ui.key(g, font, "Enter", ready ? "Give work" : RunnerProcess.alive() ? "Wait for it" : "Start runner", x + 10, y + h - 15);
         Ui.key(g, font, "Esc", ready ? "Close" : "Later", kx, y + h - 15);
