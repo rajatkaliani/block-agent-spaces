@@ -23,13 +23,15 @@ Requires Minecraft Java **26.3** with Fabric, and JDK 25 to build.
 ```
 
 1. In a world, run `/blockagents start`. The observatory (41 by 31 blocks) is built resting above the ground near you. It replaces nothing and never overwrites a block you placed.
-2. The setup screen opens by itself. It lists what is done and what is missing, updates as you fix things, and copies the exact command that starts the runner once you type your repo folder. Until a runner is connected with Claude or Codex signed in (or in practice mode), `G` shows this screen instead of taking work. `/blockagents setup` prints the same list in chat. The runner ships inside the mod and is written to `config/block_agent_spaces/` on first start:
+2. The setup screen opens by itself. Type your repo folder and press Enter (or pick **Practice mode** to try the whole loop without calling a model). The game starts the runner for you on your own computer: no terminal, and no key or password is ever asked for. It lists what is done and what is missing and updates as things change. After the first time, the runner starts by itself when you enter a world, until you press **Stop runner**. It stops when you leave the world, and what it prints is kept in `config/block_agent_spaces/runner.log`. Until a runner is connected with Claude or Codex signed in (or in practice mode), `G` shows this screen instead of taking work.
+
+   If the game cannot start it (Python 3 is not installed, or the world is hosted on another computer), the screen says why and **Copy command** gives you the same thing to run yourself. `/blockagents setup` prints the list in chat with a click-to-copy command. The runner ships inside the mod and is written to `config/block_agent_spaces/` on first start:
 
    ```bash
    python3 "<game folder>/config/block_agent_spaces/block_agents_runner.py" --repo ~/code/my-app
    ```
 
-   Add `--practice` to try the whole loop without calling a model. `--check` says what is and is not set up and exits.
+   Add `--practice` to call no model. `--check` says what is and is not set up and exits.
 3. Press `G` and give your first piece of work.
 
 Claude agents need `pip install claude-agent-sdk` and your own Claude sign-in or API key. Codex agents need the `codex` command signed in. One of the two is enough.

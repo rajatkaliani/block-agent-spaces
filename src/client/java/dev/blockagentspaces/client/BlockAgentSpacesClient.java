@@ -35,10 +35,11 @@ public final class BlockAgentSpacesClient implements ClientModInitializer {
             while (graph.consumeClick()) ClientPlayNetworking.send(new GraphPayloads.Request(""));
             while (strip.consumeClick()) TeamHud.collapsed = !TeamHud.collapsed;
         });
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> { ClientTeam.clear(); setupWaiting = false; });
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> { ClientTeam.clear(); setupWaiting = false; RunnerProcess.kill(); });
 
-        ClientPlayNetworking.registerGlobalReceiver(TeamPayloads.Status.TYPE, (payload, context) -> ClientTeam.receive(payload));
+        ClientPlayNetworking.registerGlobalReceiver(TeamPayloads.Status.TYPE, (payload, context) -> { ClientTeam.receive(payload); RunnerProcess.onFirstStatus(); });
         ClientPlayNetworking.registerGlobalReceiver(TeamPayloads.OpenSetup.TYPE, (payload, context) -> {
+            RunnerProcess.startAsLastTime();
             // Never on top of something the player is in the middle of: if the chat box or another screen is open, wait for it to close.
             if (context.client().gui.screen() == null) context.client().setScreenAndShow(new SetupScreen());
             else if (!(context.client().gui.screen() instanceof SetupScreen)) setupWaiting = true;
@@ -67,10 +68,16 @@ public final class BlockAgentSpacesClient implements ClientModInitializer {
     /** Giving work needs something that can do it: until setup is done, the key shows setup instead. */
     public static void openGiveWork() {
         TeamPayloads.Status status = ClientTeam.status();
-        Minecraft.getInstance().setScreenAndShow(status != null && !status.ready() ? new SetupScreen() : new GiveWorkScreen(""));
+        boolean setUp = status == null || status.ready();
+        // If the player has started the runner from the game before, start it again now rather than ask again.
+        if (!setUp) RunnerProcess.startAsLastTime();
+        Minecraft.getInstance().setScreenAndShow(setUp ? new GiveWorkScreen("") : new SetupScreen());
     }
 
     private static boolean setupWaiting;
+
+    /** What the game last said about setup, for example READY or NO_RUNNER; empty before it has said anything. */
+    public static String readiness() { TeamPayloads.Status status = ClientTeam.status(); return status == null ? "" : status.readiness(); }
 
     public static void openSetup() { Minecraft.getInstance().setScreenAndShow(new SetupScreen()); }
 

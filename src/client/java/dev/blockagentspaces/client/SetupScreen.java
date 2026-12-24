@@ -21,6 +21,7 @@ import java.util.List;
 final class SetupScreen extends UiScreen {
     private static String lastRepo = "";
     private EditBox repo;
+    private FlatButton startButton, practiceButton;
     private String said = "";
     private int saidTicks;
 
@@ -34,22 +35,26 @@ final class SetupScreen extends UiScreen {
 
     @Override protected void init() {
         int x = panelX(), w = panelW(), bottom = panelY() + panelH();
+        if (lastRepo.isEmpty()) lastRepo = RunnerProcess.remembered().repo();
         String typed = repo == null ? lastRepo : repo.getValue();
-        repo = Ui.field(font, x + 10, bottom - 62, w - 20, 18, "Your repo folder, for example ~/code/my-app (or leave empty and run it from there)");
+        repo = Ui.field(font, x + 10, bottom - 62, w - 20, 18, "Your repo folder, for example ~/code/my-app");
         repo.setMaxLength(400);
         repo.setValue(typed);
         repo.setResponder(value -> lastRepo = value);
         addRenderableWidget(repo);
-        int bw = (w - 28) / 3;
-        addRenderableWidget(new FlatButton(x + 10, bottom - 40, bw, 18, "Copy start command", b -> copy(false)));
-        addRenderableWidget(new FlatButton(x + 14 + bw, bottom - 40, bw, 18, "Copy practice command", b -> copy(true)));
-        addRenderableWidget(new FlatButton(x + 18 + 2 * bw, bottom - 40, bw, 18, "Later", b -> onClose()));
+        int bw = (w - 32) / 4;
+        startButton = addRenderableWidget(new FlatButton(x + 10, bottom - 40, bw, 18, "Start runner", b -> startOrStop(false)));
+        practiceButton = addRenderableWidget(new FlatButton(x + 14 + bw, bottom - 40, bw, 18, "Practice mode", b -> startOrStop(true)));
+        addRenderableWidget(new FlatButton(x + 18 + 2 * bw, bottom - 40, bw, 18, "Copy command", b -> copy(false)));
+        addRenderableWidget(new FlatButton(x + 22 + 3 * bw, bottom - 40, bw, 18, "Later", b -> onClose()));
         setInitialFocus(repo);
+        refreshButtons();
     }
 
     @Override public void tick() {
         super.tick();
-        if (!said.isEmpty() && ++saidTicks > 80) { said = ""; saidTicks = 0; }
+        if (!said.isEmpty() && ++saidTicks > 120) { said = ""; saidTicks = 0; }
+        refreshButtons();
     }
 
     @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
@@ -82,8 +87,16 @@ final class SetupScreen extends UiScreen {
         }
         g.disableScissor();
 
-        Ui.text(g, font, Ui.clip(font, said.isEmpty() ? "Paste it into a terminal. This list updates by itself. No key is ever asked for." : said, w - 20), x + 10, y + h - 74, said.isEmpty() ? Ui.FAINT : Ui.GREEN);
-        int kx = Ui.key(g, font, "Enter", ready ? "Give work" : "Copy start command", x + 10, y + h - 15);
+        // One line that always says where the runner stands: stopped with its last words, starting, running, or what to do.
+        String failure = RunnerProcess.failure();
+        String line = !said.isEmpty() ? said
+            : !failure.isEmpty() ? failure
+            : RunnerProcess.alive() && !ready ? "Starting the runner on " + RunnerProcess.repoName() + (RunnerProcess.inPractice() ? " in practice mode…" : "…")
+            : RunnerProcess.alive() ? "The game started the runner on " + RunnerProcess.repoName() + ". It stops when you leave the world."
+            : !RunnerProcess.canStartHere() ? "The runner has to be started on the computer that hosts this world. Copy the command there."
+            : "Type your repo folder and press Enter. The game starts the runner for you; no key is ever asked for.";
+        Ui.text(g, font, Ui.clip(font, line, w - 20), x + 10, y + h - 74, !said.isEmpty() ? saidColour : !failure.isEmpty() ? Ui.ALERT : RunnerProcess.alive() ? Ui.GREEN : Ui.FAINT);
+        int kx = Ui.key(g, font, "Enter", ready ? "Give work" : RunnerProcess.alive() ? "Wait for it" : "Start runner", x + 10, y + h - 15);
         Ui.key(g, font, "Esc", ready ? "Close" : "Later", kx, y + h - 15);
         super.extractRenderState(g, mx, my, delta);
         settle(g);
@@ -94,18 +107,46 @@ final class SetupScreen extends UiScreen {
     }
 
     @Override public boolean keyPressed(KeyEvent event) {
-        if (event.isConfirmation()) {
-            if (ready()) BlockAgentSpacesClient.openGiveWork(); else copy(false);
+        // Enter on a button presses that button; anywhere else it does the next sensible thing.
+        if (event.isConfirmation() && !(getFocused() instanceof FlatButton)) {
+            if (ready()) BlockAgentSpacesClient.openGiveWork();
+            else if (!RunnerProcess.alive()) startOrStop(RunnerProcess.remembered().practice() && repo.getValue().equals(RunnerProcess.remembered().repo()));
             return true;
         }
         return super.keyPressed(event);
+    }
+
+    private int saidColour = Ui.GREEN;
+
+    private void say(String words, int colour) { said = words; saidColour = colour; saidTicks = 0; }
+
+    /** The first two buttons start the runner, in earnest or in practice; while the game's own runner is up, the first one stops it. */
+    private void startOrStop(boolean practice) {
+        if (RunnerProcess.alive()) {
+            RunnerProcess.stop();
+            say("Stopped the runner. Agents' branches and copies of the repo are kept.", Ui.DIM);
+            return;
+        }
+        String problem = RunnerProcess.start(repo.getValue(), practice);
+        if (!problem.isEmpty()) say(problem, Ui.ALERT);
+        else say("Starting the runner" + (practice ? " in practice mode: no model is called." : ".") + " It will start by itself next time.", Ui.GREEN);
+    }
+
+    private void refreshButtons() {
+        if (startButton == null) return;
+        boolean up = RunnerProcess.alive(), here = RunnerProcess.canStartHere();
+        TeamPayloads.Status status = ClientTeam.status();
+        // A runner someone started in a terminal is not ours to stop or to double up on.
+        boolean other = !up && status != null && status.runnerSeen() && status.sourceKind().equals("LIVE");
+        startButton.setMessage(Component.literal(up ? "Stop runner" : "Start runner"));
+        startButton.active = here && !other;
+        practiceButton.active = here && !up && !other;
     }
 
     private void copy(boolean practice) {
         TeamPayloads.Status status = ClientTeam.status();
         String command = SetupGuide.startCommand(status == null ? "" : status.runnerPath(), repo.getValue(), practice);
         minecraft.keyboardHandler.setClipboard(command);
-        saidTicks = 0;
-        said = repo.getValue().isBlank() ? "Copied. Run it from inside your repo folder, or type the folder above first." : practice ? "Copied the practice command. It calls no model." : "Copied. Paste it into a terminal.";
+        say(repo.getValue().isBlank() ? "Copied. Run it from inside your repo folder, or type the folder above first." : "Copied. Paste it into a terminal. Add --practice to call no model.", Ui.GREEN);
     }
 }
