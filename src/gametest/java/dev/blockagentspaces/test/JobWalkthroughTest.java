@@ -111,7 +111,49 @@ public final class JobWalkthroughTest implements FabricClientGameTest {
             context.waitTicks(40);
             ground(context, world, "9-night", 0, 1, 12, 180, -4);
             air(context, world, "9-night-overview", 0, 15, 21, 180, 38);
+
+            startedByTheGame(context, server);
         }
+    }
+
+    /**
+     * Job 6, for real: with no runner answering, the player types a repo folder on the setup screen and picks practice
+     * mode, and the game itself starts the real runner script, which then says hello over the bridge. No terminal.
+     */
+    private void startedByTheGame(ClientGameTestContext context, net.minecraft.server.MinecraftServer server) {
+        heartbeat = null;
+        server.runCommand("time set noon");
+        context.waitTicks(520); // longer than the runner's allowed silence
+        java.nio.file.Path repo;
+        try {
+            repo = java.nio.file.Files.createTempDirectory("block-agents-started").resolve("my-app");
+            java.nio.file.Files.createDirectories(repo.resolve("src"));
+            java.nio.file.Files.writeString(repo.resolve("src/app.py"), "print('hello')\n");
+            if (new ProcessBuilder("git", "init", "-q", repo.toString()).inheritIO().start().waitFor() != 0) throw new IllegalStateException("git init failed");
+        } catch (java.io.IOException | InterruptedException e) {
+            throw new IllegalStateException(e);
+        }
+        context.runOnClient(client -> BlockAgentSpacesClient.openSetup());
+        context.waitTicks(10);
+        context.getInput().typeChars(repo.toString());
+        context.waitTicks(5);
+        context.takeScreenshot("10-setup-folder-typed");
+        context.getInput().pressKey(InputConstants.KEY_TAB);
+        context.getInput().pressKey(InputConstants.KEY_TAB);
+        context.getInput().pressKey(InputConstants.KEY_RETURN); // the Practice mode button
+        context.waitTicks(8);
+        context.takeScreenshot("10-setup-runner-starting");
+        context.waitTicks(240);
+        context.takeScreenshot("10-setup-runner-started-by-game");
+        boolean[] alive = new boolean[1];
+        String[] failure = new String[1];
+        context.runOnClient(client -> { alive[0] = dev.blockagentspaces.client.RunnerProcess.alive(); failure[0] = dev.blockagentspaces.client.RunnerProcess.failure(); });
+        String[] readiness = new String[1];
+        context.runOnClient(client -> readiness[0] = BlockAgentSpacesClient.readiness());
+        context.runOnClient(client -> dev.blockagentspaces.client.RunnerProcess.stop());
+        if (!alive[0]) throw new AssertionError("The game did not keep the runner running. " + failure[0]);
+        if (!"PRACTICE".equals(readiness[0])) throw new AssertionError("The runner the game started never said hello in practice mode: " + readiness[0]);
+        context.getInput().pressKey(InputConstants.KEY_ESCAPE);
     }
 
     /** Most people will not start in a superflat world: trees, slopes and water must all be fine. */
