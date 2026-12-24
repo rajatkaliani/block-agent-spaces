@@ -1,4 +1,6 @@
-package dev.blockagentspaces;
+
+    private static long workMicros, worstMicros;
+    private static int workTicks;package dev.blockagentspaces;
 
 import dev.blockagentspaces.bridge.LocalBridge;
 import dev.blockagentspaces.command.BlockAgentsCommands;
@@ -91,7 +93,16 @@ public final class BlockAgentSpacesMod implements ModInitializer {
         BlockAgentsCommands.runnerPath(RunnerInstaller.install(FabricLoader.getInstance().getConfigDir().resolve("block_agent_spaces")));
         AgentInteractionHandler.register(worldState, workspaceBuilder, autoRefresher);
         ServerTickEvents.END_SERVER_TICK.register(server -> {
+            long began = System.nanoTime();
             WorkspaceAutoRefresher.RefreshReport report = autoRefresher.tick(server);
+            // Smoothness is a promise, so the room's own cost is measured and said out loud once a minute.
+            long tookMicros = (System.nanoTime() - began) / 1000;
+            workMicros += tookMicros;
+            worstMicros = Math.max(worstMicros, tookMicros);
+            if (++workTicks >= 1200) {
+                LOGGER.info("Observatory upkeep over the last minute: {} ms in total, slowest tick {} ms", workMicros / 1000, worstMicros / 1000);
+                workMicros = 0; worstMicros = 0; workTicks = 0;
+            }
             if (report.protectedInstallations() > 0) LOGGER.info("Left {} block(s) alone in an observatory because a player changed them", report.protectedInstallations());
             runtimePersistence.tick(server);
             team.tick(server);
