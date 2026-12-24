@@ -89,13 +89,13 @@ final class SetupScreen extends UiScreen {
 
         // One line that always says where the runner stands: stopped with its last words, starting, running, or what to do.
         String failure = RunnerProcess.failure();
-        String line = !said.isEmpty() ? said
+        String where = !said.isEmpty() ? said
             : !failure.isEmpty() ? failure
             : RunnerProcess.alive() && !ready ? "Starting the runner on " + RunnerProcess.repoName() + (RunnerProcess.inPractice() ? " in practice mode…" : "…")
             : RunnerProcess.alive() ? "The game started the runner on " + RunnerProcess.repoName() + ". It stops when you leave the world."
             : !RunnerProcess.canStartHere() ? "The runner has to be started on the computer that hosts this world. Copy the command there."
             : "Type your repo folder and press Enter. The game starts the runner for you; no key is ever asked for.";
-        Ui.text(g, font, Ui.clip(font, line, w - 20), x + 10, y + h - 74, !said.isEmpty() ? saidColour : !failure.isEmpty() ? Ui.ALERT : RunnerProcess.alive() ? Ui.GREEN : Ui.FAINT);
+        Ui.text(g, font, Ui.clip(font, where, w - 20), x + 10, y + h - 74, !said.isEmpty() ? saidColour : !failure.isEmpty() ? Ui.ALERT : RunnerProcess.alive() ? Ui.GREEN : Ui.FAINT);
         int kx = Ui.key(g, font, "Enter", ready ? "Give work" : RunnerProcess.alive() ? "Wait for it" : "Start runner", x + 10, y + h - 15);
         Ui.key(g, font, "Esc", ready ? "Close" : "Later", kx, y + h - 15);
         super.extractRenderState(g, mx, my, delta);
