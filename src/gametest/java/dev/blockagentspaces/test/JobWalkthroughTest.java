@@ -112,7 +112,7 @@ public final class JobWalkthroughTest implements FabricClientGameTest {
             ground(context, world, "9-night", 0, 1, 12, 180, -4);
             air(context, world, "9-night-overview", 0, 15, 21, 180, 38);
 
-            startedByTheGame(context, server);
+            startedByTheGame(context, world);
         }
     }
 
@@ -120,9 +120,9 @@ public final class JobWalkthroughTest implements FabricClientGameTest {
      * Job 6, for real: with no runner answering, the player types a repo folder on the setup screen and picks practice
      * mode, and the game itself starts the real runner script, which then says hello over the bridge. No terminal.
      */
-    private void startedByTheGame(ClientGameTestContext context, net.minecraft.server.MinecraftServer server) {
+    private void startedByTheGame(ClientGameTestContext context, TestSingleplayerContext world) {
         heartbeat = null;
-        server.runCommand("time set noon");
+        world.getServer().runCommand("time set noon");
         context.waitTicks(520); // longer than the runner's allowed silence
         java.nio.file.Path repo;
         try {
