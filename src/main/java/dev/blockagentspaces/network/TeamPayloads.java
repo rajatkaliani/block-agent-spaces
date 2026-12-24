@@ -27,7 +27,7 @@ public final class TeamPayloads {
     public record Check(String name, String result) { }
 
     /** One line of the setup list: mark is DONE, TODO, PROBLEM or WAS. */
-    public record Step(String mark, String title, String help) { }
+    public record Step(String mark, String title, String help, String copy) { }
 
     /** Asks the client to show the setup screen: sent when the player starts or tries to use agents before setup is done. */
     public record OpenSetup() implements CustomPacketPayload {
@@ -60,7 +60,7 @@ public final class TeamPayloads {
             put(buf, p.repoPath, 1024); put(buf, p.worktrees, 1024); put(buf, p.repoWeb, 256);
             put(buf, p.readiness, 32); put(buf, p.runnerPath, 1024);
             buf.writeVarInt(Math.min(MAX_CHECKS, p.steps.size()));
-            for (Step s : p.steps.subList(0, Math.min(MAX_CHECKS, p.steps.size()))) { put(buf, s.mark, 16); put(buf, s.title, 256); put(buf, s.help, 1200); }
+            for (Step s : p.steps.subList(0, Math.min(MAX_CHECKS, p.steps.size()))) { put(buf, s.mark, 16); put(buf, s.title, 256); put(buf, s.help, 1200); put(buf, s.copy, 1200); }
         }, buf -> {
             String kind = buf.readUtf(32), line = buf.readUtf(128);
             int count = bounded(buf.readVarInt(), MAX_MEMBERS);
@@ -79,7 +79,7 @@ public final class TeamPayloads {
             String repoPath = buf.readUtf(1024), worktrees = buf.readUtf(1024), repoWeb = buf.readUtf(256), readiness = buf.readUtf(32), runnerPath = buf.readUtf(1024);
             count = bounded(buf.readVarInt(), MAX_CHECKS);
             List<Step> steps = new ArrayList<>(count);
-            for (int i = 0; i < count; i++) steps.add(new Step(buf.readUtf(16), buf.readUtf(256), buf.readUtf(1200)));
+            for (int i = 0; i < count; i++) steps.add(new Step(buf.readUtf(16), buf.readUtf(256), buf.readUtf(1200), buf.readUtf(1200)));
             return new Status(kind, line, List.copyOf(members), List.copyOf(notices), runnerSeen, repo, List.copyOf(checks), mode, port, repoPath, worktrees, repoWeb, readiness, runnerPath, List.copyOf(steps));
         });
         @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }

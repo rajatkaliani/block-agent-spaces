@@ -35,7 +35,7 @@ final class SetupScreen extends UiScreen {
     @Override protected void init() {
         int x = panelX(), w = panelW(), bottom = panelY() + panelH();
         String typed = repo == null ? lastRepo : repo.getValue();
-        repo = Ui.field(font, x + 10, bottom - 62, w - 20, 18, "Your repo folder, for example ~/code/my-app");
+        repo = Ui.field(font, x + 10, bottom - 62, w - 20, 18, "Your repo folder, for example ~/code/my-app (or leave empty and run it from there)");
         repo.setMaxLength(400);
         repo.setValue(typed);
         repo.setResponder(value -> lastRepo = value);
@@ -106,6 +106,6 @@ final class SetupScreen extends UiScreen {
         String command = SetupGuide.startCommand(status == null ? "" : status.runnerPath(), repo.getValue(), practice);
         minecraft.keyboardHandler.setClipboard(command);
         saidTicks = 0;
-        said = repo.getValue().isBlank() ? "Copied. Change /path/to/your/repo to your repo folder before you run it." : practice ? "Copied the practice command. It calls no model." : "Copied. Paste it into a terminal.";
+        said = repo.getValue().isBlank() ? "Copied. Run it from inside your repo folder, or type the folder above first." : practice ? "Copied the practice command. It calls no model." : "Copied. Paste it into a terminal.";
     }
 }

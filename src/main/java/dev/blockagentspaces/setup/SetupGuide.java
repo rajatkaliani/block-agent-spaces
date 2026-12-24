@@ -53,11 +53,15 @@ public final class SetupGuide {
 
     /** The command that starts the runner, with the place it was written on this computer filled in. */
     public static String startCommand(String runnerPath, String repo, boolean practice) {
-        String folder = repo == null || repo.isBlank() ? "/path/to/your/repo" : repo.trim();
-        return "python3 \"" + (runnerPath == null || runnerPath.isEmpty() ? "runner/block_agents_runner.py" : runnerPath) + "\" --repo \"" + folder.replace("\"", "") + "\"" + (practice ? " --practice" : "");
+        // With no folder named, the runner works on the folder it is started in, so the command is complete as it stands
+        // and never carries a placeholder that would have to be edited before it runs.
+        String folder = repo == null || repo.isBlank() ? "" : " --repo \"" + repo.trim().replace("\"", "") + "\"";
+        return "python3 \"" + (runnerPath == null || runnerPath.isEmpty() ? "runner/block_agents_runner.py" : runnerPath) + "\"" + folder + (practice ? " --practice" : "");
     }
 
-    public record Step(Mark mark, String title, String help) {
+    /** {@code copy} is the exact text worth copying for this step (a command), or empty. */
+    public record Step(Mark mark, String title, String help, String copy) {
+        public Step(Mark mark, String title, String help) { this(mark, title, help, ""); }
         public String line() { return "[" + mark.words() + "] " + title + (help.isEmpty() ? "" : " " + help); }
     }
 
@@ -69,16 +73,16 @@ public final class SetupGuide {
             return steps;
         }
         steps.add(new Step(Mark.DONE, "The game is listening for agents on this computer, port " + port + ".", ""));
-        String start = "python3 \"" + (runnerPath.isEmpty() ? "runner/block_agents_runner.py" : runnerPath) + "\" --repo /path/to/your/repo";
+        String start = startCommand(runnerPath, "", false);
         if (runner.isEmpty()) {
-            steps.add(new Step(Mark.TODO, "Start the runner. It is the small program that starts agents on your repo.", "In a terminal: " + start));
-            steps.add(new Step(Mark.TODO, "Not ready to spend tokens?", "Add --practice to the same command: it calls no model and lets you try giving work, questions and review."));
+            steps.add(new Step(Mark.TODO, "Start the runner. It is the small program that starts agents on your repo.", "In a terminal, from inside your repo folder: " + start, start));
+            steps.add(new Step(Mark.TODO, "Not ready to spend tokens?", "Add --practice to the same command: it calls no model and lets you try giving work, questions and review.", startCommand(runnerPath, "", true)));
             return steps;
         }
         boolean offline = source.kind() == TeamView.SourceKind.RUNNER_OFFLINE;
         RunnerStatus status = runner.get();
         String repo = status.repo().isBlank() ? "" : " on " + status.repo();
-        if (offline) steps.add(new Step(Mark.PROBLEM, "The runner stopped answering " + Freshness.ago(source.quietSeconds()) + ".", "Start it again: " + start));
+        if (offline) steps.add(new Step(Mark.PROBLEM, "The runner stopped answering " + Freshness.ago(source.quietSeconds()) + ".", "Start it again from inside your repo folder: " + start, start));
         else steps.add(new Step(Mark.DONE, "The runner is connected" + repo + ".", ""));
         boolean anyTool = false, sawTool = false;
         for (Map.Entry<String, String> check : status.checks().entrySet()) {

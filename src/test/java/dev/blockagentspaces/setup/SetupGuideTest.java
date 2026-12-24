@@ -30,7 +30,8 @@ class SetupGuideTest {
         List<SetupGuide.Step> steps = SetupGuide.steps(true, 8787, Optional.empty(), EMPTY, 0, "/games/config/block_agent_spaces/block_agents_runner.py");
         assertEquals(SetupGuide.Mark.DONE, steps.get(0).mark());
         assertEquals(SetupGuide.Mark.TODO, steps.get(1).mark());
-        assertTrue(steps.get(1).help().contains("python3 \"/games/config/block_agent_spaces/block_agents_runner.py\" --repo"));
+        assertTrue(steps.get(1).help().contains("from inside your repo folder: python3 \"/games/config/block_agent_spaces/block_agents_runner.py\""));
+        assertEquals("python3 \"/games/config/block_agent_spaces/block_agents_runner.py\" --practice", steps.get(2).copy());
         assertTrue(steps.get(2).help().contains("--practice"));
     }
 
@@ -94,6 +95,9 @@ class SetupGuideTest {
 
     @org.junit.jupiter.api.Test void theStartCommandNamesTheRunnerTheRepoAndPracticeMode() {
         org.junit.jupiter.api.Assertions.assertEquals("python3 \"/games/config/block_agents_runner.py\" --repo \"~/code/my app\" --practice", SetupGuide.startCommand("/games/config/block_agents_runner.py", " ~/code/my app ", true));
-        org.junit.jupiter.api.Assertions.assertTrue(SetupGuide.startCommand("", "", false).endsWith("--repo \"/path/to/your/repo\""));
+        org.junit.jupiter.api.Assertions.assertEquals("python3 \"runner/block_agents_runner.py\"", SetupGuide.startCommand("", "", false), "no placeholder to edit: with no folder the runner uses the one it is started in");
+        List<SetupGuide.Step> fresh = SetupGuide.steps(true, 8787, Optional.empty(), new TeamView.Source(TeamView.SourceKind.EMPTY, 0, "empty"), 0, "/games/config/block_agents_runner.py");
+        org.junit.jupiter.api.Assertions.assertTrue(fresh.stream().anyMatch(step -> step.copy().equals("python3 \"/games/config/block_agents_runner.py\"")), "the step that names a command carries it whole, ready to copy");
+        org.junit.jupiter.api.Assertions.assertTrue(fresh.stream().noneMatch(step -> step.line().contains("/path/to/your")));
     }
 }

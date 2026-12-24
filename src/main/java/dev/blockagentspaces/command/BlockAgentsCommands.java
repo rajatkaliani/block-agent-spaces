@@ -100,7 +100,17 @@ public final class BlockAgentsCommands {
     private static int setup(CommandSourceStack source, WorldState state, LocalBridge bridge) {
         TeamView.View view = TeamView.of(state, Instant.now());
         tell(source, "Block Agent Spaces setup:");
-        for (SetupGuide.Step step : SetupGuide.steps(bridge.isRunning(), bridge.port(), state.runner(), view.source(), state.agents().size(), runnerPath)) tell(source, step.line());
+        for (SetupGuide.Step step : SetupGuide.steps(bridge.isRunning(), bridge.port(), state.runner(), view.source(), state.agents().size(), runnerPath)) {
+            if (step.copy().isEmpty()) { tell(source, step.line()); continue; }
+            // Chat text cannot be selected, so a command is never left as plain words: it comes with something to click that copies it.
+            String command = step.copy();
+            source.sendSuccess(() -> Component.literal(step.line() + " ").append(Component.literal("[Click to copy the command]").withStyle(style -> style
+                .withColor(net.minecraft.ChatFormatting.AQUA).withUnderlined(true)
+                .withClickEvent(new net.minecraft.network.chat.ClickEvent.CopyToClipboard(command))
+                .withHoverEvent(new net.minecraft.network.chat.HoverEvent.ShowText(Component.literal("Copy: " + command))))), false);
+        }
+        // The setup screen does the same with buttons and keeps itself up to date; a player gets that too.
+        if (source.getPlayer() != null) dev.blockagentspaces.team.TeamBroadcaster.promptSetup(source.getPlayer());
         return Command.SINGLE_SUCCESS;
     }
     /** Example data never sits beside real agents: the room only shows what is true. */

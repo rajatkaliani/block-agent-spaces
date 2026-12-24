@@ -103,7 +103,7 @@ public final class TeamBroadcaster {
             state.runner().map(runner -> whole(runner.web(), 256)).orElse(""),
             SetupGuide.readiness(state.runner(), view.source()).name(), whole(BlockAgentsCommands.runnerPath(), 1024),
             SetupGuide.steps(bridge.isRunning(), bridge.port(), state.runner(), view.source(), state.agents().size(), BlockAgentsCommands.runnerPath()).stream()
-                .map(step -> new TeamPayloads.Step(step.mark().name(), step.title(), step.help())).toList());
+                .map(step -> new TeamPayloads.Step(step.mark().name(), step.title(), step.help(), step.copy())).toList());
     }
 
     /** A place cut short would be a different place, so one that does not fit is not sent at all. */
