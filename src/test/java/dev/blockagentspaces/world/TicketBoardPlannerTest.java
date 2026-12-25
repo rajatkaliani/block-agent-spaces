@@ -23,13 +23,14 @@ class TicketBoardPlannerTest {
         assertEquals("merged", board.cards(TicketBoardPlanner.Lane.ACCEPTED).getLast().reportedStatus());
     }
 
-    @Test void keepsOnlyThreeIdSortedCardsPerColumnAndCompactsText() {
+    @Test void listsSixIdSortedCardsPerColumnCountsTheRestAndCompactsText() {
         TicketBoardPlanner.Board board = TicketBoardPlanner.plan(List.of(
-            task("d", "open"), task("a", "open"), task("c", "open"), task("b", "open"),
+            task("d", "open"), task("a", "open"), task("c", "open"), task("b", "open"), task("e", "open"), task("f", "open"), task("g", "open"),
             task("long", "A deliberately very long ticket title that will be compacted")
         ));
 
-        assertEquals(List.of("a", "b", "c"), ids(board.cards(TicketBoardPlanner.Lane.READY)));
+        assertEquals(List.of("a", "b", "c", "d", "e", "f"), ids(board.cards(TicketBoardPlanner.Lane.READY)));
+        assertEquals(8, board.total(TicketBoardPlanner.Lane.READY), "the lane says how many there really are");
         assertEquals(24, TicketBoardPlanner.plan(List.of(task("long", "A deliberately very long ticket title that will be compacted", "open"))).cards(TicketBoardPlanner.Lane.READY).getFirst().title().length());
     }
 

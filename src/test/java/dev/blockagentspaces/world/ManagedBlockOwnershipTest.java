@@ -46,4 +46,12 @@ class ManagedBlockOwnershipTest {
             "minecraft:spruce_trapdoor[facing=north,half=top,open=true,powered=false,waterlogged=false]"));
         assertFalse(ManagedBlockOwnership.matchesRecorded(null, "minecraft:air"));
     }
+
+    @Test
+    void describesStatesTheWayTheGamePrintsThem() {
+        assertEquals("minecraft:oak_fence[east=true,west=false]", ManagedBlockOwnership.describe("Block{minecraft:oak_fence}[east=true,west=false]"));
+        assertEquals("minecraft:stone", ManagedBlockOwnership.describe("Block{minecraft:stone}"));
+        assertEquals("minecraft:stone", ManagedBlockOwnership.describe("minecraft:stone"));
+        assertEquals("", ManagedBlockOwnership.describe(null));
+    }
 }

@@ -1,0 +1,22 @@
+{
+ "variants": {
+  "": [
+   {
+    "model": "block_agent_spaces:block/deck",
+    "weight": 10
+   },
+   {
+    "model": "block_agent_spaces:block/deck_star_a",
+    "weight": 2
+   },
+   {
+    "model": "block_agent_spaces:block/deck_star_b",
+    "weight": 3
+   },
+   {
+    "model": "block_agent_spaces:block/deck_star_c",
+    "weight": 1
+   }
+  ]
+ }
+}

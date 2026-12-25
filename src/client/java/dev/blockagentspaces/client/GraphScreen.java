@@ -1,207 +1,520 @@
 package dev.blockagentspaces.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
+import dev.blockagentspaces.graph.GraphAtlas;
+import dev.blockagentspaces.graph.GraphIndex;
 import dev.blockagentspaces.network.GraphPayloads;
+import dev.blockagentspaces.team.Looks;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
-/** A client-rendered graph, independent of the in-world display entities. */
-final class GraphScreen extends Screen {
+/**
+ * The knowledge graph as something to ask questions of. Typing searches every node at once; the
+ * left side lists areas of the project or the matches, and the right side answers, for whatever is
+ * highlighted: which agents are near it, what uses it, and what it uses. Everything is a
+ * list, so nothing overlaps or runs off the screen however large the graph is.
+ */
+final class GraphScreen extends UiScreen {
+    private final LinkRow links = new LinkRow();
+    private final StarChart chart = new StarChart();
+    /** How much of the right side the drawn map takes: 1 is about half, 2 most of it, 0 none. Ctrl+M changes it. */
+    private static int mapSize = 1;
+    private final Ui.Glide leftGlide = new Ui.Glide(), rightGlide = new Ui.Glide();
+    private static final int ROW = 13, TOP = 46, MARGIN = 8, MAX_RESULTS = 200, MAX_LINKS = 150;
     private static GraphScreen active;
-    private GraphPayloads.Open graph;
+
+    private enum Kind { HEADER, TEXT, NODE, AGENT }
+    private record Row(Kind kind, String text, String note, int node, String agentId, int colour) {
+        boolean selectable() { return kind == Kind.NODE || kind == Kind.AGENT; }
+    }
+    private record Chip(String type, String label, int x, int w) { }
+
     private final Screen parent;
-    private final Map<String, Point> points = new HashMap<>();
-    private GraphPayloads.Node selected;
-    private Button agentButton;
+    private GraphIndex index;
+    private String status;
+    private String pendingSelection;
     private EditBox search;
-    private double zoom = 1.0, panX, panY;
+    private String typeFilter = "";
+    private String cachedQuery;
+    private List<Integer> results = List.of();
+    private int matchCount, cursor, leftScroll;
+    /** The node the right side is about, or -1 when it is about an area or nothing. */
+    private int focus = -1;
+    private boolean inDetail;
+    private int detailCursor, detailScroll;
+    private List<Row> rows = List.of();
+    private final ArrayDeque<String> history = new ArrayDeque<>();
     private int refreshTicks;
-    private int relationshipScroll;
-    private int agentScroll;
-    private boolean showAgents;
 
     GraphScreen(GraphPayloads.Open graph, Screen parent) {
         super(Component.literal("Knowledge graph"));
-        this.graph = graph;
         this.parent = parent;
-        selected = graph.nodes().stream().filter(n -> n.id().equals(graph.selected())).findFirst().orElse(null);
-        layout();
+        index = new GraphIndex(graph.atlas(), graph.workers());
+        status = graph.status();
+        pendingSelection = graph.selected();
     }
 
     @Override protected void init() {
-        String query = search == null ? "" : search.getValue();
-        search = new EditBox(font, 12, 38, Math.max(70, Math.min(230, sideX() - 24)), 18, Component.literal("Search"));
+        String typed = search == null ? "" : search.getValue();
+        search = Ui.field(font, MARGIN, 22, width - MARGIN * 2, 18, "Type to search. Try a file name, a ticket, type:file or in:src/auth");
         search.setMaxLength(80);
-        search.setHint(Component.literal(showAgents ? "Search agents…" : "Search nodes…"));
-        search.setValue(query);
+        search.setValue(typed);
+        search.setResponder(value -> { inDetail = false; refreshResults(true); });
         addRenderableWidget(search);
-        agentButton = addRenderableWidget(Button.builder(Component.literal("Open agent notebook"), b -> {
-            if (selected != null && !selected.agentId().isEmpty()) ClientPlayNetworking.send(new GraphPayloads.OpenAgent(selected.agentId()));
-        }).bounds(sideX() + 8, height - 32, Math.max(90, width - sideX() - 16), 20).build());
-        updateButton();
+        setInitialFocus(search);
+        if (cachedQuery == null) refreshResults(true);
+        if (pendingSelection != null) {
+            int node = index.indexOf(pendingSelection);
+            pendingSelection = null;
+            if (node >= 0) show(node, false);
+        }
     }
 
-    @Override public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float delta) {
-        g.fill(0, 0, width, height, 0xFF080B10);
-        g.fill(sideX(), 0, width, height, 0xFF131A24);
-        g.fill(sideX(), 0, sideX() + 1, height, 0xFF344150);
+    // ---- what is shown ----
+
+    private String query() { return (typeFilter.isEmpty() ? "" : "type:" + typeFilter + " ") + (search == null ? "" : search.getValue()); }
+    private boolean browsing() { return query().isBlank(); }
+    private int leftSize() { return browsing() ? index.areas().size() : results.size(); }
+
+    private void refreshResults(boolean reset) {
+        cachedQuery = query();
+        if (browsing()) { results = List.of(); matchCount = 0; }
+        else {
+            List<Integer> all = index.search(cachedQuery, Integer.MAX_VALUE);
+            matchCount = all.size();
+            results = all.size() > MAX_RESULTS ? all.subList(0, MAX_RESULTS) : all;
+        }
+        if (reset) { cursor = 0; leftScroll = 0; }
+        cursor = Math.max(0, Math.min(cursor, leftSize() - 1));
+        if (!inDetail) follow();
     }
+
+    /** Makes the right side answer for whatever is highlighted on the left. */
+    private void follow() {
+        detailCursor = -1;
+        detailScroll = 0;
+        if (index.size() == 0) {
+            focus = -1;
+            rows = List.of(text("The graph is empty.", Ui.TEXT), text("It fills in when the runner maps your repo,", Ui.DIM), text("or when a tool posts nodes to the bridge.", Ui.DIM));
+        } else if (leftSize() == 0) {
+            focus = -1;
+            rows = List.of(text("Nothing matches \"" + query().trim() + "\".", Ui.TEXT), text("Every word must be in the name or id.", Ui.DIM));
+        } else if (browsing()) {
+            focus = -1;
+            rows = areaRows(index.areas().get(cursor));
+        } else {
+            focus = results.get(cursor);
+            rows = nodeRows(focus);
+        }
+    }
+
+    /** Moves the right side to a node reached through a link, remembering where we came from. */
+    private void show(int node, boolean remember) {
+        if (remember && focus >= 0) {
+            history.push(index.node(focus).id());
+            if (history.size() > 50) history.removeLast();
+        }
+        focus = node;
+        rows = nodeRows(node);
+        inDetail = true;
+        detailScroll = 0;
+        detailCursor = firstSelectable();
+    }
+
+    private int firstSelectable() {
+        for (int i = 0; i < rows.size(); i++) if (rows.get(i).selectable()) return i;
+        return -1;
+    }
+
+    private static Row header(String words) { return new Row(Kind.HEADER, words, "", -1, "", Ui.BRASS); }
+    private static Row text(String words, int colour) { return new Row(Kind.TEXT, words, "", -1, "", colour); }
+    private Row nodeRow(int node, String note) { return new Row(Kind.NODE, index.node(node).label(), note, node, "", Ui.TEXT); }
+    private static Row agentRow(GraphAtlas.Worker worker, String words) {
+        String sure = worker.live() ? worker.state().toLowerCase() : "last known " + worker.state().toLowerCase();
+        return new Row(Kind.AGENT, words, sure, -1, worker.id(), worker.live() ? Ui.stateColour(worker.state()) : Ui.STONE);
+    }
+
+    private List<Row> nodeRows(int node) {
+        List<Row> out = new ArrayList<>();
+        out.add(header("WHO IS NEAR"));
+        List<GraphIndex.Near> near = index.near(node, 3);
+        if (near.isEmpty()) out.add(text("No agent's work is within three links of this.", Ui.DIM));
+        for (GraphIndex.Near one : near) out.add(agentRow(one.worker(), one.words()));
+        List<GraphIndex.Link> needs = new ArrayList<>(), used = new ArrayList<>(), sits = new ArrayList<>();
+        for (GraphIndex.Link link : index.usedBy(node)) (GraphIndex.isContainment(link.relationship()) ? sits : needs).add(link);
+        for (GraphIndex.Link link : index.uses(node)) (GraphIndex.isContainment(link.relationship()) ? sits : used).add(link);
+        out.add(header("WHAT USES THIS · " + reachWords(index.dependents(node))));
+        if (needs.isEmpty()) out.add(text("No recorded link points here.", Ui.DIM));
+        links(out, needs);
+        out.add(header("WHAT THIS USES · " + reachWords(index.dependencies(node))));
+        if (used.isEmpty()) out.add(text("No recorded link leaves here.", Ui.DIM));
+        links(out, used);
+        if (!sits.isEmpty()) { out.add(header("WHERE IT SITS")); links(out, sits); }
+        return out;
+    }
+
+    private void links(List<Row> out, List<GraphIndex.Link> links) {
+        for (int i = 0; i < Math.min(MAX_LINKS, links.size()); i++) out.add(nodeRow(links.get(i).node(), links.get(i).relationship().replace('_', ' ')));
+        if (links.size() > MAX_LINKS) out.add(text("and " + (links.size() - MAX_LINKS) + " more. Search to narrow them down.", Ui.DIM));
+    }
+
+    private static String reachWords(GraphIndex.Reach reach) {
+        if (reach.total() == 0) return "nothing";
+        String words = reach.direct() + " directly";
+        if (reach.total() > reach.direct()) words += ", " + reach.total() + (reach.capped() ? "+" : "") + " in all";
+        return words;
+    }
+
+    private List<Row> areaRows(GraphIndex.Area area) {
+        List<Row> out = new ArrayList<>();
+        StringBuilder kinds = new StringBuilder();
+        for (Map.Entry<String, Integer> entry : area.byType().entrySet()) kinds.append(kinds.isEmpty() ? "" : ", ").append(entry.getValue()).append(' ').append(entry.getKey());
+        out.add(header(area.key().toUpperCase() + " · " + area.size() + (area.size() == 1 ? " NODE" : " NODES")));
+        out.add(text(kinds.toString(), Ui.DIM));
+        out.add(header("AGENTS HERE"));
+        if (area.workers().isEmpty()) out.add(text("No agent's work is in this area.", Ui.DIM));
+        for (GraphAtlas.Worker worker : area.workers()) out.add(agentRow(worker, worker.name() + (worker.live() ? " is here" : " was here")));
+        out.add(header("MOST DEPENDED ON"));
+        area.nodes().stream().sorted(Comparator.comparingInt((Integer node) -> -index.usedBy(node).size()).thenComparing(node -> index.node(node).label())).limit(12)
+            .forEach(node -> out.add(nodeRow(node, index.usedBy(node).size() + " point here")));
+        return out;
+    }
+
+    // ---- layout ----
+
+    private int leftW() { return Math.max(140, Math.min(320, (width - MARGIN * 3) * 42 / 100)); }
+    private int rightX() { return MARGIN * 2 + leftW(); }
+    private int rightW() { return width - rightX() - MARGIN; }
+    private int bottom() { return height - 20; }
+    private int leftRows() { return Math.max(1, (bottom() - TOP - 16) / ROW); }
+    private boolean mapShown() { return mapSize > 0 && index.size() > 0 && (focus >= 0 || browsing() && leftSize() > 0); }
+    private int mapTop() { return TOP + (focus >= 0 ? 19 : 5); }
+    private int mapHeight() {
+        if (!mapShown()) return 0;
+        int room = bottom() - mapTop() - 8;
+        return Math.max(54, Math.min(mapSize == 2 ? room - 3 * ROW : 190, room * (mapSize == 2 ? 82 : 60) / 100));
+    }
+    private int detailTop() { return mapTop() + (mapShown() ? mapHeight() + 6 : focus >= 0 ? 4 : 0); }
+    private int detailRows() { return Math.max(1, (bottom() - detailTop() - 4) / ROW); }
+
+    private String counts() {
+        GraphAtlas.Atlas atlas = index.atlas();
+        return atlas.truncated() ? "showing " + atlas.nodes().size() + " of " + atlas.totalNodes() + " nodes, " + atlas.edges().size() + " of " + atlas.totalEdges() + " links"
+            : atlas.nodes().size() + " nodes, " + atlas.edges().size() + " links";
+    }
+    private int chipsLeft() { return MARGIN + Ui.width(font, "KNOWLEDGE GRAPH") + 8 + Ui.width(font, counts()) + 12; }
+
+    private List<Chip> chips() {
+        List<Chip> chips = new ArrayList<>();
+        int x = chipsLeft();
+        String all = "all " + index.size();
+        chips.add(new Chip("", all, x, Ui.width(font, all) + 8));
+        x += Ui.width(font, all) + 12;
+        for (Map.Entry<String, Integer> entry : index.typeCounts().entrySet()) {
+            String label = entry.getKey() + " " + entry.getValue();
+            int w = Ui.width(font, label) + 8;
+            if (x + w > width - MARGIN - 40) break;
+            chips.add(new Chip(entry.getKey(), label, x, w));
+            x += w + 4;
+        }
+        return chips;
+    }
+
+    static int typeColour(String type) {
+        return switch (type) {
+            case "file" -> Ui.TEAL;
+            case "ticket", "task" -> Ui.AMBER;
+            case "class", "module" -> Ui.VIOLET;
+            case "function", "method" -> Ui.GREEN;
+            default -> Ui.DIM;
+        };
+    }
+
+    // ---- drawing ----
+
+    @Override protected int backdrop() { return Ui.NIGHT; }
 
     @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
-        GraphPayloads.Node hovered = nodeAt(mx, my);
-        GraphPayloads.Node inspected = selected == null ? hovered : selected;
-        Set<String> neighborhood = new HashSet<>();
-        if (inspected != null) {
-            neighborhood.add(inspected.id());
-            for (GraphPayloads.Edge edge : relationshipsFor(inspected.id())) {
-                neighborhood.add(edge.source());
-                neighborhood.add(edge.target());
-            }
-        }
-        String query = showAgents || search == null ? "" : search.getValue().trim();
-        int labelledMatches = 0;
-        g.enableScissor(0, 60, sideX(), height - 24);
-        for (GraphPayloads.Edge edge : graph.edges()) {
-            Point a = points.get(edge.source()), b = points.get(edge.target());
-            if (a == null || b == null) continue;
-            boolean related = inspected == null || inspected.id().equals(edge.source()) || inspected.id().equals(edge.target());
-            line(g, x(a), y(a), x(b), y(b), related ? 0xFF577D91 : 0xFF25323D);
-        }
-        for (GraphPayloads.Node node : graph.nodes()) {
-            Point p = points.get(node.id());
-            int x = x(p), y = y(p);
-            boolean active = selected != null && selected.id().equals(node.id());
-            boolean matches = matches(node);
-            boolean related = inspected == null || neighborhood.contains(node.id());
-            int color = matches && related ? color(node.type()) : 0xFF35404B;
-            circle(g, x, y, active ? 8 : 6, active ? 0xFFFFFFFF : 0xFF31414C);
-            circle(g, x, y, active ? 6 : 4, color);
-            boolean showLabel = active || node == hovered || graph.nodes().size() <= 20 && query.isEmpty()
-                || !query.isEmpty() && matches && labelledMatches++ < 12;
-            if (showLabel) g.centeredText(font, clip(node.label(), 120), x, y + 10,
-                active ? 0xFFFFFFFF : matches ? 0xFFB6C7D3 : 0xFF4D5962);
-        }
-        g.disableScissor();
-        g.text(font, "KNOWLEDGE GRAPH", 12, 10, 0xFFE2EDF3, true);
-        g.text(font, clip(graph.status(), Math.max(50, sideX() - 24)), 12, 23, 0xFF8CA7B6, false);
-        g.text(font, "Drag to pan  •  Scroll to zoom  •  Click a node", 12, height - 16, 0xFF8194A1, false);
-        int sx = sideX() + 10, sw = width - sx - 8;
-        g.text(font, "INSPECT", sx, 12, showAgents ? 0xFF708694 : 0xFFEAF3F7, true);
-        g.text(font, "AGENTS", sx + 70, 12, showAgents ? 0xFFEAF3F7 : 0xFF708694, true);
-        if (showAgents) {
-            drawAgents(g, mx, my, sx, sw);
-            if (graph.truncated()) g.text(font, clip("Directory or graph limited", sw), sx, height - 48, 0xFFFFC472, false);
-            super.extractRenderState(g, mx, my, delta);
-            return;
-        }
-        if (inspected == null) {
-            g.text(font, "Hover or select a node", sx, 34, 0xFFD8E4EB, false);
-            g.text(font, graph.nodes().size() + " nodes  •  " + graph.edges().size() + " links", sx, 50, 0xFF9CAFB9, false);
-        } else {
-            g.text(font, clip(inspected.label(), sw), sx, 34, 0xFFF4F8FA, true);
-            g.text(font, clip(inspected.type() + "  •  " + inspected.id(), sw), sx, 49, 0xFF9AB6C6, false);
-            g.text(font, "RELATIONSHIPS", sx, 70, 0xFF8EA9B8, true);
-            List<GraphPayloads.Edge> relations = relationshipsFor(inspected.id());
-            int rows = relationshipRows();
-            relationshipScroll = Math.min(relationshipScroll, Math.max(0, relations.size() - rows));
-            for (int i = relationshipScroll; i < Math.min(relations.size(), relationshipScroll + rows); i++) {
-                GraphPayloads.Edge edge = relations.get(i);
-                int y = 85 + (i - relationshipScroll) * 25;
-                boolean outgoing = edge.source().equals(inspected.id());
-                String other = outgoing ? edge.target() : edge.source();
-                String label = graph.nodes().stream().filter(n -> n.id().equals(other)).map(GraphPayloads.Node::label).findFirst().orElse(other);
-                if (selected != null && mx >= sx && my >= y && my < y + 23)
-                    g.fill(sx - 3, y - 2, width - 5, y + 22, 0xFF263643);
-                g.text(font, clip((outgoing ? "→ " : "← ") + label, sw), sx, y, 0xFFDFEAF0, false);
-                g.text(font, clip(edge.relationship(), sw), sx + 8, y + 10, 0xFF8BA2B0, false);
-            }
-            if (relations.isEmpty()) g.text(font, "No visible links", sx, 85, 0xFF82949E, false);
-            else if (relations.size() > rows) g.text(font, clip("Scroll links • click to follow", sw), sx, height - 62, 0xFF8BA2B0, false);
-        }
-        if (graph.truncated()) g.text(font, clip("Graph limited to 128 nodes / 256 links", sw), sx, height - 48, 0xFFFFC472, false);
+        arrive(g);
+        Ui.fieldBack(g, search);
         super.extractRenderState(g, mx, my, delta);
+        GraphAtlas.Atlas atlas = index.atlas();
+        Ui.text(g, font, "KNOWLEDGE GRAPH", MARGIN, 8, Ui.BRASS);
+        String counts = counts();
+        int afterTitle = MARGIN + Ui.width(font, "KNOWLEDGE GRAPH") + 8;
+        Ui.text(g, font, counts, afterTitle, 8, atlas.truncated() ? Ui.ALERT : Ui.DIM);
+        List<Chip> chips = chips();
+        int afterChips = chips.isEmpty() ? chipsLeft() : chips.getLast().x() + chips.getLast().w() + 8;
+        String state = Ui.clip(font, status, Math.max(20, width - afterChips - MARGIN));
+        Ui.text(g, font, state, width - MARGIN - Ui.width(font, state), 8, Ui.DIM);
+
+        for (Chip chip : chips) {
+            boolean on = chip.type().equals(typeFilter);
+            boolean over = mx >= chip.x() && mx < chip.x() + chip.w() && my >= 5 && my < 18;
+            Ui.card(g, chip.x(), 5, chip.w(), 13, on ? 0x38FFFFFF : over ? 0x24FFFFFF : Ui.SURFACE);
+            if (on) Ui.frame(g, chip.x(), 5, chip.w(), 13, Ui.BRASS);
+            Ui.text(g, font, chip.label(), chip.x() + 6, 8, on ? Ui.TEXT : chip.type().isEmpty() ? Ui.DIM : typeColour(chip.type()));
+        }
+        drawLeft(g, mx, my);
+        drawRight(g, mx, my);
+
+        int x = MARGIN, y = height - 13;
+        String[][] keys = {{"↑↓", "Move"}, {"Enter", inDetail ? "Go there" : browsing() ? "Look inside" : "Step in"}, {"Tab", "Switch side"}, {"Backspace", "Back"}, {"Ctrl+T", "Type"}, {"Ctrl+M", "Map size"}, {"Ctrl+O", "Open"}, {"Esc", "Close"}};
+        for (String[] key : keys) {
+            if (x + Ui.width(font, key[0]) + Ui.width(font, key[1]) + 17 > width - MARGIN) break;
+            x = Ui.key(g, font, key[0], key[1], x, y);
+        }
+        settle(g);
     }
 
-    @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        if (super.mouseClicked(event, doubleClick)) return true;
-        if (event.button() != 0) return false;
-        if (event.x() >= sideX()) {
-            if (event.y() >= 5 && event.y() < 29) {
-                selectPanel(event.x() >= sideX() + 70);
-                return true;
-            }
-            if (showAgents) {
-                List<GraphPayloads.AgentSummary> agents = filteredAgents();
-                if (event.y() >= 54 && event.y() < 54 + agentRows() * 36) {
-                    int index = agentScroll + (int) ((event.y() - 54) / 36);
-                    if (index < agents.size()) ClientPlayNetworking.send(new GraphPayloads.OpenAgent(agents.get(index).id()));
-                }
-                return true;
-            }
-            if (selected != null && event.y() >= 85 && event.y() < 85 + relationshipRows() * 25) {
-                List<GraphPayloads.Edge> relations = relationshipsFor(selected.id());
-                int index = relationshipScroll + (int) ((event.y() - 85) / 25);
-                if (index < relations.size()) {
-                    GraphPayloads.Edge edge = relations.get(index);
-                    String other = edge.source().equals(selected.id()) ? edge.target() : edge.source();
-                    graph.nodes().stream().filter(node -> node.id().equals(other)).findFirst().ifPresent(this::selectAndCenter);
-                }
-            }
-            return true;
+    private void drawLeft(GuiGraphicsExtractor g, int mx, int my) {
+        int x = MARGIN, w = leftW();
+        Ui.panel(g, x, TOP, w, bottom() - TOP);
+        String title = browsing() ? "AREAS OF THE PROJECT" : matchCount + (matchCount == 1 ? " MATCH" : " MATCHES") + (matchCount > results.size() ? ", FIRST " + results.size() : "");
+        Ui.text(g, font, title, x + 8, TOP + 5, inDetail ? Ui.BRASS_DIM : Ui.BRASS);
+        int size = leftSize(), visible = leftRows();
+        leftScroll = Math.max(0, Math.min(leftScroll, Math.max(0, size - visible)));
+        int largest = browsing() && size > 0 ? index.areas().get(0).size() : 1;
+        if (size > 0 && cursor >= leftScroll && cursor < leftScroll + visible) {
+            // The side you are on has the bright highlight; the other keeps a quiet one so you can see where you were.
+            float hy = leftGlide.to(TOP + 16 + (cursor - leftScroll) * ROW - 3);
+            Ui.card(g, x + 3, hy, w - 6, ROW, inDetail ? Ui.SURFACE : Ui.PANEL_LIGHT);
+            if (!inDetail) Ui.mark(g, x + 4, hy + 2, ROW - 4, Ui.BRASS);
         }
-        if (event.y() < 60 || event.y() >= height - 24) return false;
-        GraphPayloads.Node nearest = nodeAt(event.x(), event.y());
-        if (nearest != null) { selectPanel(false); selected = nearest; relationshipScroll = 0; updateButton(); }
-        return true;
+        for (int i = leftScroll; i < Math.min(size, leftScroll + visible); i++) {
+            int y = TOP + 16 + (i - leftScroll) * ROW;
+            boolean chosen = i == cursor;
+            if (!chosen && mx >= x && mx < x + w && my >= y - 3 && my < y + ROW - 3) Ui.card(g, x + 3, y - 3, w - 6, ROW, Ui.SURFACE);
+            if (browsing()) {
+                GraphIndex.Area area = index.areas().get(i);
+                String right = (area.workers().isEmpty() ? "" : Looks.icon("WORKING") + area.workers().size() + "  ") + area.size();
+                int rightW = Ui.width(font, right);
+                // How big the area is, as a faint bar behind its count: readable as a number, comparable as a length.
+                int bar = Math.max(2, 28 * area.size() / Math.max(1, largest));
+                g.fill(x + w - 62 - bar, y + 3, x + w - 62, y + 5, Ui.alpha(Ui.BRASS, 0.45f));
+                Ui.text(g, font, Ui.clip(font, area.key(), w - 62 - 28 - 14), x + 11, y, Ui.TEXT);
+                Ui.text(g, font, right, x + w - 9 - rightW, y, area.workers().isEmpty() ? Ui.DIM : Ui.AMBER);
+            } else nodeLine(g, results.get(i), "", x + 11, y, w - 20);
+        }
+        if (size > leftScroll + visible) more(g, size - leftScroll - visible, x + w - 5, bottom() - 10);
     }
+
+    /** One node on one line: its type in words, its name, where it lives, and anyone working on it. */
+    private void nodeLine(GuiGraphicsExtractor g, int node, String note, int x, int y, int w) {
+        GraphAtlas.Node item = index.node(node);
+        String tag = item.type().isEmpty() ? "node" : item.type();
+        Ui.text(g, font, tag, x, y, typeColour(item.type()));
+        int at = x + Math.max(30, Ui.width(font, tag) + 5);
+        List<GraphAtlas.Worker> here = index.workersAt(node);
+        String right = here.isEmpty() ? note : Looks.icon(here.get(0).live() ? here.get(0).state() : "UNKNOWN") + " " + here.get(0).name() + (here.size() > 1 ? " +" + (here.size() - 1) : "");
+        int rightW = right.isEmpty() ? 0 : Math.min(Ui.width(font, right), w / 3) + 6;
+        if (!right.isEmpty()) {
+            String clipped = Ui.clip(font, right, rightW - 6);
+            Ui.text(g, font, clipped, x + w - Ui.width(font, clipped), y, here.isEmpty() ? Ui.FAINT : here.get(0).live() ? Ui.stateColour(here.get(0).state()) : Ui.STONE);
+        }
+        String label = item.label();
+        int slash = label.lastIndexOf('/');
+        String name = slash >= 0 && slash < label.length() - 1 ? label.substring(slash + 1) : label, folder = slash > 0 ? label.substring(0, slash) : "";
+        int room = x + w - rightW - at;
+        String shown = Ui.clip(font, name, room);
+        Ui.text(g, font, shown, at, y, Ui.TEXT);
+        int left = room - Ui.width(font, shown) - 6;
+        if (!folder.isEmpty() && left > 24) Ui.text(g, font, Ui.clip(font, folder, left), at + Ui.width(font, shown) + 6, y, Ui.FAINT);
+    }
+
+    private void more(GuiGraphicsExtractor g, int count, int rightEdge, int y) {
+        String words = "↓ " + count + " more";
+        int w = Ui.width(font, words);
+        Ui.card(g, rightEdge - w - 8, y - 3, w + 10, 13, 0xF01B2233);
+        Ui.text(g, font, words, rightEdge - w - 3, y, Ui.BRASS);
+    }
+
+    private void drawRight(GuiGraphicsExtractor g, int mx, int my) {
+        int x = rightX(), w = rightW();
+        Ui.panel(g, x, TOP, w, bottom() - TOP);
+        if (focus >= 0) {
+            GraphAtlas.Node node = index.node(focus);
+            String kind = (node.type().isEmpty() ? "node" : node.type()).toUpperCase();
+            Ui.text(g, font, kind, x + 7, TOP + 6, typeColour(node.type()));
+            String back = history.isEmpty() ? "" : "← " + history.size() + " back";
+            Ui.text(g, font, back, x + w - 7 - Ui.width(font, back), TOP + 6, Ui.FAINT);
+            // A file opens in the editor and a ticket's address in the browser, when there is something real to open.
+            links.set(node.label() + "  " + node.id(), "");
+            int nameX = x + 13 + Ui.width(font, kind), nameRoom = x + w - 14 - Ui.width(font, back) - nameX;
+            if (links.onlyFile()) links.draw(g, font, nameX - 2, TOP + 3, nameRoom, mx, my);
+            else {
+                String name = Ui.clip(font, node.label(), nameRoom - (links.isEmpty() ? 0 : 90));
+                Ui.text(g, font, name, nameX, TOP + 6, Ui.TEXT);
+                links.draw(g, font, nameX + 6 + Ui.width(font, name), TOP + 3, nameRoom - 6 - Ui.width(font, name), mx, my);
+            }
+        }
+        if (mapShown()) {
+            int mapY = mapTop(), mapH = mapHeight();
+            Ui.card(g, x + 4, mapY, w - 8, mapH, 0x30000000);
+            // The row chosen in the list below and its star light up together.
+            int marked = inDetail && detailCursor >= 0 && detailCursor < rows.size() && rows.get(detailCursor).kind() == Kind.NODE ? rows.get(detailCursor).node() : -1;
+            g.enableScissor(x + 4, mapY, x + w - 4, mapY + mapH);
+            if (focus >= 0) chart.drawAround(g, font, index, focus, marked, x + 4, mapY, w - 8, mapH, mx, my);
+            else chart.drawProject(g, font, index, cursor, x + 4, mapY, w - 8, mapH, mx, my);
+            g.disableScissor();
+        }
+        int top = detailTop(), visible = detailRows();
+        detailScroll = Math.max(0, Math.min(detailScroll, Math.max(0, rows.size() - visible)));
+        if (inDetail && detailCursor >= detailScroll && detailCursor < detailScroll + visible) {
+            float hy = rightGlide.to(top + (detailCursor - detailScroll) * ROW - 3);
+            Ui.card(g, x + 3, hy, w - 6, ROW, Ui.PANEL_LIGHT);
+            Ui.mark(g, x + 4, hy + 2, ROW - 4, Ui.BRASS);
+        } else rightGlide.jump();
+        for (int i = detailScroll; i < Math.min(rows.size(), detailScroll + visible); i++) {
+            Row row = rows.get(i);
+            int y = top + (i - detailScroll) * ROW;
+            boolean chosen = inDetail && i == detailCursor;
+            if (!chosen && row.selectable() && mx >= x && mx < x + w && my >= y - 3 && my < y + ROW - 3) Ui.card(g, x + 3, y - 3, w - 6, ROW, Ui.SURFACE);
+            switch (row.kind()) {
+                case HEADER -> { Ui.text(g, font, Ui.clip(font, row.text(), w - 12), x + 6, y, Ui.BRASS); g.fill(x + 8 + Ui.width(font, Ui.clip(font, row.text(), w - 12)), y + 4, x + w - 6, y + 5, Ui.EDGE); }
+                case TEXT -> Ui.text(g, font, Ui.clip(font, row.text(), w - 16), x + 10, y, row.colour());
+                case NODE -> nodeLine(g, row.node(), row.note(), x + 10, y, w - 16);
+                case AGENT -> {
+                    GraphAtlas.Worker worker = index.workers().stream().filter(one -> one.id().equals(row.agentId())).findFirst().orElse(null);
+                    String icon = Looks.icon(worker != null && worker.live() ? worker.state() : "UNKNOWN");
+                    Ui.text(g, font, icon, x + 10, y, row.colour());
+                    int noteW = Ui.width(font, row.note());
+                    int textX = x + 22 + Ui.badge(g, font, row.agentId(), x + 22, y);
+                    Ui.text(g, font, Ui.clip(font, row.text(), x + w - 12 - noteW - textX), textX, y, Ui.TEXT);
+                    Ui.text(g, font, row.note(), x + w - 6 - noteW, y, row.colour());
+                }
+            }
+        }
+        if (rows.size() > detailScroll + visible) more(g, rows.size() - detailScroll - visible, x + w - 5, bottom() - 10);
+    }
+
+    // ---- input ----
 
     @Override public boolean keyPressed(KeyEvent event) {
-        if (event.key() == 257 || event.key() == 335) {
-            String query = search == null ? "" : search.getValue().trim();
-            if (!query.isEmpty() && search.isFocused()) {
-                if (showAgents) filteredAgents().stream().findFirst().ifPresent(agent -> ClientPlayNetworking.send(new GraphPayloads.OpenAgent(agent.id())));
-                else graph.nodes().stream().filter(this::matches).findFirst().ifPresent(this::selectAndCenter);
-                return true;
-            }
+        int key = event.key();
+        if (event.isUp()) { move(-1); return true; }
+        if (event.isDown()) { move(1); return true; }
+        if (key == InputConstants.KEY_PAGEUP) { move(-(inDetail ? detailRows() : leftRows())); return true; }
+        if (key == InputConstants.KEY_PAGEDOWN) { move(inDetail ? detailRows() : leftRows()); return true; }
+        if (key == InputConstants.KEY_TAB) {
+            if (inDetail) inDetail = false;
+            else if (firstSelectable() >= 0) { inDetail = true; if (detailCursor < 0) detailCursor = firstSelectable(); }
+            return true;
+        }
+        if (key == InputConstants.KEY_T && event.hasControlDown()) { cycleType(); return true; }
+        if (key == InputConstants.KEY_M && event.hasControlDown()) { mapSize = (mapSize + 1) % 3; return true; }
+        if (key == InputConstants.KEY_O && event.hasControlDown() && focus >= 0 && links.openFirst(this)) { if (!links.said().isEmpty()) status = links.said(); return true; }
+        if (event.isConfirmation()) { enter(); return true; }
+        if (key == InputConstants.KEY_BACKSPACE && (inDetail || search.getValue().isEmpty())) {
+            if (!history.isEmpty()) {
+                int node = index.indexOf(history.pop());
+                if (node >= 0) show(node, false);
+            } else if (inDetail) { inDetail = false; follow(); }
+            else if (!typeFilter.isEmpty()) { typeFilter = ""; refreshResults(true); }
+            return true;
         }
         return super.keyPressed(event);
     }
 
-    @Override public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
-        if (event.button() == 0 && event.x() < sideX()) { panX += dx; panY += dy; return true; }
-        return super.mouseDragged(event, dx, dy);
+    private void move(int by) {
+        if (inDetail) {
+            int at = detailCursor, step = by < 0 ? -1 : 1, left = Math.abs(by);
+            for (int i = detailCursor + step; i >= 0 && i < rows.size() && left > 0; i += step) if (rows.get(i).selectable()) { at = i; left--; }
+            detailCursor = at;
+            int visible = detailRows();
+            // Keep the heading above the first choice in view when moving up to it.
+            if (detailCursor - 1 < detailScroll) detailScroll = Math.max(0, detailCursor - 1);
+            if (detailCursor >= detailScroll + visible) detailScroll = detailCursor - visible + 1;
+        } else if (leftSize() > 0) {
+            cursor = Math.max(0, Math.min(leftSize() - 1, cursor + by));
+            if (cursor < leftScroll) leftScroll = cursor;
+            if (cursor >= leftScroll + leftRows()) leftScroll = cursor - leftRows() + 1;
+            follow();
+        }
+    }
+
+    private void enter() {
+        if (inDetail) {
+            if (detailCursor < 0 || detailCursor >= rows.size()) return;
+            Row row = rows.get(detailCursor);
+            if (row.kind() == Kind.AGENT) ClientPlayNetworking.send(new GraphPayloads.OpenAgent(row.agentId()));
+            else if (row.kind() == Kind.NODE) show(row.node(), true);
+        } else if (leftSize() == 0) {
+            return;
+        } else if (browsing()) {
+            search.setValue("in:" + index.areas().get(cursor).key() + " ");
+        } else if (firstSelectable() >= 0) {
+            inDetail = true;
+            detailCursor = firstSelectable();
+        }
+    }
+
+    private void cycleType() {
+        List<String> types = new ArrayList<>(index.typeCounts().keySet());
+        int at = types.indexOf(typeFilter);
+        typeFilter = at + 1 < types.size() ? types.get(at + 1) : "";
+        inDetail = false;
+        refreshResults(true);
+    }
+
+    @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        double mx = event.x(), my = event.y();
+        if (event.button() == 0 && mapShown() && mx >= rightX() && mx < rightX() + rightW() && my >= mapTop() && my < mapTop() + mapHeight()) {
+            // A star is a way in: a node becomes the focus, an area becomes the selection (twice to look inside).
+            int node = focus >= 0 ? chart.nodeAt(mx, my) : -1, area = focus < 0 ? chart.areaAt(mx, my) : -1;
+            if (node >= 0) show(node, true);
+            else if (area >= 0) { inDetail = false; cursor = area; if (cursor < leftScroll || cursor >= leftScroll + leftRows()) leftScroll = Math.max(0, cursor - leftRows() / 2); follow(); if (doubleClick) enter(); }
+            return true;
+        }
+        if (event.button() == 0 && focus >= 0 && links.click(mx, my, this)) { if (!links.said().isEmpty()) status = links.said(); return true; }
+        if (event.button() == 0 && my >= 5 && my < 18) for (Chip chip : chips()) if (mx >= chip.x() && mx < chip.x() + chip.w()) {
+            typeFilter = chip.type();
+            inDetail = false;
+            refreshResults(true);
+            return true;
+        }
+        if (event.button() == 0 && mx >= MARGIN && mx < MARGIN + leftW() && my >= TOP + 15 && my < bottom()) {
+            int at = leftScroll + (int) ((my - TOP - 15) / ROW);
+            if (at < leftSize() && at < leftScroll + leftRows()) {
+                inDetail = false;
+                cursor = at;
+                follow();
+                if (doubleClick) enter();
+            }
+            return true;
+        }
+        if (event.button() == 0 && mx >= rightX() && mx < rightX() + rightW() && my >= detailTop() - 1 && my < bottom()) {
+            int at = detailScroll + (int) ((my - detailTop() + 1) / ROW);
+            if (at < rows.size() && at < detailScroll + detailRows() && rows.get(at).selectable()) {
+                inDetail = true;
+                detailCursor = at;
+                enter();
+            }
+            return true;
+        }
+        boolean handled = super.mouseClicked(event, doubleClick);
+        setFocused(search);
+        return handled;
     }
 
     @Override public boolean mouseScrolled(double mx, double my, double horizontal, double vertical) {
-        if (mx >= sideX()) {
-            if (showAgents) {
-                int max = Math.max(0, filteredAgents().size() - agentRows());
-                agentScroll = Math.max(0, Math.min(max, agentScroll - (int) Math.signum(vertical)));
-                return true;
-            }
-            if (selected == null) return false;
-            int max = Math.max(0, relationshipsFor(selected.id()).size() - relationshipRows());
-            relationshipScroll = Math.max(0, Math.min(max, relationshipScroll - (int) Math.signum(vertical)));
-            return true;
-        }
-        double old = zoom;
-        zoom = Math.max(0.35, Math.min(3.0, zoom * Math.pow(1.15, vertical)));
-        double cx = sideX() / 2.0, cy = height / 2.0;
-        panX = mx - cx - (mx - cx - panX) * zoom / old;
-        panY = my - cy - (my - cy - panY) * zoom / old;
+        int by = -(int) Math.signum(vertical) * 3;
+        if (mx >= rightX()) detailScroll = Math.max(0, Math.min(Math.max(0, rows.size() - detailRows()), detailScroll + by));
+        else leftScroll = Math.max(0, Math.min(Math.max(0, leftSize() - leftRows()), leftScroll + by));
         return true;
     }
+
+    // ---- life ----
 
     @Override public boolean isPauseScreen() { return false; }
     @Override public void added() { super.added(); active = this; }
@@ -210,161 +523,37 @@ final class GraphScreen extends Screen {
         if (parent != null) minecraft.setScreenAndShow(parent);
         else super.onClose();
     }
+
     @Override public void tick() {
         super.tick();
-        if (++refreshTicks >= 100) { refreshTicks = 0; ClientPlayNetworking.send(new GraphPayloads.Refresh(selected == null ? "" : selected.id())); }
-    }
-    static GraphScreen active() { return active; }
-    void update(GraphPayloads.Open next) {
-        String selectedId = selected == null ? "" : selected.id();
-        boolean changed = topologyChanged(graph, next);
-        graph = next;
-        selected = graph.nodes().stream().filter(n -> n.id().equals(selectedId)).findFirst().orElse(null);
-        if (changed) layout();
-        updateButton();
-    }
-    private static boolean topologyChanged(GraphPayloads.Open before, GraphPayloads.Open after) {
-        Set<String> oldIds = before.nodes().stream().map(GraphPayloads.Node::id).collect(java.util.stream.Collectors.toSet());
-        Set<String> newIds = after.nodes().stream().map(GraphPayloads.Node::id).collect(java.util.stream.Collectors.toSet());
-        if (!oldIds.equals(newIds)) return true;
-        Set<Connection> oldLinks = before.edges().stream().map(Connection::from).collect(java.util.stream.Collectors.toSet());
-        Set<Connection> newLinks = after.edges().stream().map(Connection::from).collect(java.util.stream.Collectors.toSet());
-        return !oldLinks.equals(newLinks);
-    }
-    private void updateButton() {
-        if (agentButton != null) {
-            agentButton.visible = !showAgents;
-            agentButton.active = !showAgents && selected != null && !selected.agentId().isEmpty();
+        if (++refreshTicks >= 40) {
+            refreshTicks = 0;
+            ClientPlayNetworking.send(new GraphPayloads.Refresh(index.atlas().signature()));
         }
     }
-    private int sideX() { return Math.max(100, width - Math.min(200, Math.max(120, width / 3))); }
-    private boolean matches(GraphPayloads.Node node) {
-        if (showAgents) return true;
-        String query = search == null ? "" : search.getValue().trim().toLowerCase(java.util.Locale.ROOT);
-        return query.isEmpty() || (node.id() + " " + node.label() + " " + node.type()).toLowerCase(java.util.Locale.ROOT).contains(query);
-    }
-    private List<GraphPayloads.AgentSummary> filteredAgents() {
-        String query = search == null ? "" : search.getValue().trim().toLowerCase(java.util.Locale.ROOT);
-        return graph.agents().stream().filter(agent -> query.isEmpty()
-            || (agent.id() + " " + agent.name() + " " + agent.state() + " " + agent.task())
-                .toLowerCase(java.util.Locale.ROOT).contains(query)).toList();
-    }
-    private void drawAgents(GuiGraphicsExtractor g, int mx, int my, int sx, int sw) {
-        List<GraphPayloads.AgentSummary> agents = filteredAgents();
-        g.text(font, clip(agents.size() + " agents • click to open", sw), sx, 36, 0xFF9AB6C6, false);
-        int rows = agentRows();
-        agentScroll = Math.min(agentScroll, Math.max(0, agents.size() - rows));
-        if (agents.isEmpty()) g.text(font, "No matching agents", sx, 56, 0xFF82949E, false);
-        for (int i = agentScroll; i < Math.min(agents.size(), agentScroll + rows); i++) {
-            GraphPayloads.AgentSummary agent = agents.get(i);
-            int y = 54 + (i - agentScroll) * 36;
-            int fill = mx >= sx && my >= y && my < y + 33 ? 0xFF314453 : 0xFF1E2A35;
-            g.fill(sx - 3, y - 2, width - 6, y + 32, fill);
-            g.text(font, clip(agent.name(), sw), sx, y, agent.id().equalsIgnoreCase("goat") ? 0xFFF4D48D : 0xFFE8EFF4, true);
-            g.text(font, clip(agent.state() + (agent.task().isBlank() ? "" : " • " + agent.task()), sw), sx, y + 14, 0xFF9BB2C2, false);
-        }
-        if (agents.size() > rows) g.text(font, clip("Scroll for more agents", sw), sx, height - 62, 0xFF8BA2B0, false);
-    }
-    private int agentRows() { return Math.max(0, (height - 102) / 36); }
-    private void selectPanel(boolean agents) {
-        if (showAgents == agents) return;
-        showAgents = agents;
-        agentScroll = 0;
-        relationshipScroll = 0;
-        search.setValue("");
-        search.setHint(Component.literal(agents ? "Search agents…" : "Search nodes…"));
-        updateButton();
-    }
-    private List<GraphPayloads.Edge> relationshipsFor(String nodeId) {
-        return graph.edges().stream().filter(edge -> edge.source().equals(nodeId) || edge.target().equals(nodeId)).toList();
-    }
-    private int relationshipRows() { return Math.max(0, (height - 145) / 25); }
-    private void selectAndCenter(GraphPayloads.Node node) {
-        selected = node;
-        relationshipScroll = 0;
-        updateButton();
-        Point p = points.get(node.id());
-        if (p != null) {
-            panX = -p.x * zoom * Math.max(40, sideX() * 0.40);
-            panY = -p.y * zoom * Math.max(40, (height - 80) * 0.40);
-        }
-    }
-    private GraphPayloads.Node nodeAt(double mx, double my) {
-        if (mx >= sideX() || my < 60 || my >= height - 24) return null;
-        GraphPayloads.Node nearest = null;
-        double distance = 14 * 14;
-        for (GraphPayloads.Node node : graph.nodes()) {
-            Point p = points.get(node.id());
-            if (p == null) continue;
-            double dx = mx - x(p), dy = my - y(p), candidate = dx * dx + dy * dy;
-            if (candidate < distance) { distance = candidate; nearest = node; }
-        }
-        return nearest;
-    }
-    private int x(Point p) { return (int) Math.round(sideX() / 2.0 + panX + p.x * zoom * Math.max(40, sideX() * 0.40)); }
-    private int y(Point p) { return (int) Math.round(height / 2.0 + panY + p.y * zoom * Math.max(40, (height - 80) * 0.40)); }
-    private String clip(String s, int w) { return font.width(s) <= w ? s : font.plainSubstrByWidth(s, Math.max(0, w - font.width("…"))) + "…"; }
 
-    /** Stable force layout. The bounded graph keeps this calculation small and predictable. */
-    private void layout() {
-        List<GraphPayloads.Node> nodes = graph.nodes().stream().sorted(java.util.Comparator.comparing(GraphPayloads.Node::id)).toList();
-        int n = nodes.size();
-        List<Point> positions = new ArrayList<>(n);
-        Map<String, Point> previous = new HashMap<>(points);
-        points.clear();
-        Map<String, Integer> indices = new HashMap<>();
-        for (int i = 0; i < n; i++) {
-            double angle = i * Math.PI * 2 / Math.max(1, n);
-            Point old = previous.get(nodes.get(i).id());
-            Point p = old == null ? new Point(Math.cos(angle) * (n == 1 ? 0 : 0.7), Math.sin(angle) * (n == 1 ? 0 : 0.7))
-                : new Point(old.x, old.y);
-            positions.add(p); points.put(nodes.get(i).id(), p); indices.put(nodes.get(i).id(), i);
-        }
-        List<int[]> links = new ArrayList<>();
-        for (GraphPayloads.Edge edge : graph.edges()) {
-            Integer a = indices.get(edge.source()), b = indices.get(edge.target());
-            if (a != null && b != null && !a.equals(b)) links.add(new int[]{a, b});
-        }
-        for (int iteration = 0; iteration < 100 && n > 1; iteration++) {
-            double[] dx = new double[n], dy = new double[n];
-            for (int i = 0; i < n; i++) for (int j = i + 1; j < n; j++) {
-                double x = positions.get(i).x - positions.get(j).x, y = positions.get(i).y - positions.get(j).y;
-                double d2 = Math.max(0.002, x * x + y * y), force = 0.002 / d2;
-                dx[i] += x * force; dy[i] += y * force; dx[j] -= x * force; dy[j] -= y * force;
-            }
-            for (int[] link : links) {
-                int a = link[0], b = link[1];
-                double x = positions.get(b).x - positions.get(a).x, y = positions.get(b).y - positions.get(a).y;
-                dx[a] += x * 0.015; dy[a] += y * 0.015; dx[b] -= x * 0.015; dy[b] -= y * 0.015;
-            }
-            for (int i = 0; i < n; i++) {
-                Point p = positions.get(i);
-                p.x = Math.max(-1, Math.min(1, p.x + Math.max(-0.04, Math.min(0.04, dx[i] - p.x * 0.003))));
-                p.y = Math.max(-1, Math.min(1, p.y + Math.max(-0.04, Math.min(0.04, dy[i] - p.y * 0.003))));
-            }
+    static GraphScreen active() { return active; }
+
+    /** Takes what is new. The graph itself only arrives when it changed, so most updates are tiny. */
+    void update(GraphPayloads.Update next) {
+        status = next.status();
+        if (!next.graphChanged() && next.workers().equals(index.workers())) return;
+        String keep = focus >= 0 ? index.node(focus).id() : "";
+        boolean wasInDetail = inDetail;
+        int keptCursor = detailCursor, keptScroll = detailScroll;
+        index = new GraphIndex(next.graphChanged() ? next.atlas() : index.atlas(), next.workers());
+        inDetail = false;
+        refreshResults(false);
+        int node = keep.isEmpty() ? -1 : index.indexOf(keep);
+        if (wasInDetail && node >= 0) {
+            focus = node;
+            rows = nodeRows(node);
+            inDetail = true;
+            detailScroll = keptScroll;
+            detailCursor = keptCursor >= 0 && keptCursor < rows.size() && rows.get(keptCursor).selectable() ? keptCursor : firstSelectable();
+        } else if (wasInDetail && firstSelectable() >= 0) {
+            inDetail = true;
+            detailCursor = keptCursor >= 0 && keptCursor < rows.size() && rows.get(keptCursor).selectable() ? keptCursor : firstSelectable();
         }
     }
-    private record Connection(String first, String second) {
-        static Connection from(GraphPayloads.Edge edge) {
-            return edge.source().compareTo(edge.target()) <= 0
-                ? new Connection(edge.source(), edge.target()) : new Connection(edge.target(), edge.source());
-        }
-    }
-    private static int color(String type) {
-        return switch (type.toLowerCase(java.util.Locale.ROOT)) {
-            case "ticket", "task" -> 0xFFF6C36C; case "file", "note" -> 0xFF8BC7F2;
-            case "review" -> 0xFFF09D9D; case "workspace" -> 0xFF9CD6AC; default -> 0xFFBAA6EF;
-        };
-    }
-    private static void circle(GuiGraphicsExtractor g, int x, int y, int r, int color) {
-        for (int row = -r; row <= r; row++) { int half = (int) Math.sqrt(r * r - row * row); g.fill(x - half, y + row, x + half + 1, y + row + 1, color); }
-    }
-    private static void line(GuiGraphicsExtractor g, int x1, int y1, int x2, int y2, int color) {
-        int dx = x2 - x1, dy = y2 - y1;
-        g.pose().pushMatrix();
-        g.pose().translate(x1, y1).rotate((float) Math.atan2(dy, dx));
-        g.fill(0, 0, Math.max(1, (int) Math.round(Math.hypot(dx, dy))), 1, color);
-        g.pose().popMatrix();
-    }
-    private static final class Point { double x, y; Point(double x, double y) { this.x = x; this.y = y; } }
 }

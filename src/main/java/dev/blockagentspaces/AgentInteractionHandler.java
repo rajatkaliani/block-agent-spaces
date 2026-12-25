@@ -5,7 +5,7 @@ import dev.blockagentspaces.service.WorkspaceAutoRefresher;
 import dev.blockagentspaces.service.WorldState;
 import dev.blockagentspaces.world.WorkspaceBuilder;
 import dev.blockagentspaces.network.ConversationPayloads;
-import dev.blockagentspaces.graph.GraphSnapshot;
+import dev.blockagentspaces.network.GraphPayloads;
 import dev.blockagentspaces.model.Agent;
 import dev.blockagentspaces.model.GraphNode;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -27,10 +27,10 @@ public final class AgentInteractionHandler {
             // Resolve this player's graph display before generic NPCs.
             Optional<GraphNode> graphNode = builder.graphNodeFor(serverPlayer, entity, state);
             if (graphNode.isPresent()) {
-                ServerPlayNetworking.send(serverPlayer, GraphSnapshot.from(state, graphNode.get().id()));
+                ServerPlayNetworking.send(serverPlayer, GraphPayloads.Open.from(state, graphNode.get().id()));
                 return InteractionResult.SUCCESS_SERVER;
             }
-            return WorkspaceBuilder.agentIdFor(entity.getUUID()).flatMap(communication::findAgent).<InteractionResult>map(agent -> {
+            return WorkspaceBuilder.agentIdFor(entity).flatMap(communication::findAgent).<InteractionResult>map(agent -> {
                 if (builder.focusInstallation(serverPlayer, agent.id())) autoRefresher.requestReconciliation();
                 openNotebook(serverPlayer, communication, agent);
                 return InteractionResult.SUCCESS_SERVER;

@@ -45,6 +45,18 @@ public final class ManagedBlockOwnership {
         return true;
     }
 
+    /**
+     * Turns the game's own printout of a block state, {@code Block{minecraft:oak_fence}[east=true]},
+     * into the form these rules use, {@code minecraft:oak_fence[east=true]}.
+     */
+    public static String describe(String printedState) {
+        if (printedState == null) return "";
+        String text = printedState.trim();
+        if (!text.startsWith("Block{")) return text;
+        int close = text.indexOf('}');
+        return close < 0 ? text : text.substring("Block{".length(), close) + text.substring(close + 1);
+    }
+
     public static String blockId(String description) {
         int bracket = description.indexOf('[');
         return (bracket < 0 ? description : description.substring(0, bracket)).trim();
