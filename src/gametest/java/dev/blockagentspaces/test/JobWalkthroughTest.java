@@ -112,8 +112,40 @@ public final class JobWalkthroughTest implements FabricClientGameTest {
             ground(context, world, "9-night", 0, 1, 12, 180, -4);
             air(context, world, "9-night-overview", 0, 15, 21, 180, 38);
 
+            costs(context, world);
             startedByTheGame(context, world);
         }
+    }
+
+    /**
+     * Once the server has settled: what a plain stretch of this world costs to draw, what the room adds, and what
+     * one of our screens adds with and without the blurred background behind it.
+     */
+    private static void costs(ClientGameTestContext context, TestSingleplayerContext world) {
+        world.getServer().runCommand("time set noon");
+        context.waitTicks(400);
+        move(context, world, 400, 1, 400, 0, -4);
+        context.waitTicks(100);
+        pace(context, "baseline: plain flat world, far from the room");
+        move(context, world, 0, 1, 12, 180, -4);
+        context.waitTicks(100);
+        pace(context, "baseline: the room in view, no screen open");
+        context.runOnClient(client -> ClientPlayNetworking.send(new GraphPayloads.Request("")));
+        context.waitTicks(60);
+        pace(context, "graph screen open, background blurred as usual");
+        context.setScreen(() -> null);
+        int[] blur = new int[1];
+        context.runOnClient(client -> { blur[0] = client.options.menuBackgroundBlurriness().get(); client.options.menuBackgroundBlurriness().set(0); });
+        context.runOnClient(client -> ClientPlayNetworking.send(new GraphPayloads.Request("")));
+        context.waitTicks(60);
+        pace(context, "graph screen open, background blur turned off");
+        context.setScreen(() -> null);
+        context.runOnClient(client -> BlockAgentSpacesClient.openGiveWork());
+        context.waitTicks(60);
+        pace(context, "give work screen open, background blur turned off");
+        context.setScreen(() -> null);
+        context.runOnClient(client -> client.options.menuBackgroundBlurriness().set(blur[0]));
+        context.waitTicks(20);
     }
 
     /**
