@@ -163,9 +163,12 @@ public final class JobWalkthroughTest implements FabricClientGameTest {
         try (TestSingleplayerContext world = context.worldBuilder().setUseConsistentSettings(false).create()) {
             world.getConnection().waitForChunksRender();
             world.getServer().runCommand("time set noon");
+            context.waitTicks(40);
+            pace(context, "plain world, before the room is built");
             world.getServer().runCommand("execute as @p at @s run blockagents start");
             context.waitTicks(60);
             world.getConnection().waitForChunksRender();
+            pace(context, "same world, with the room built");
             context.takeScreenshot("0-ordinary-world-arrival");
             world.getServer().runCommand("gamemode spectator @a");
             world.getServer().runCommand("execute as @p at @s run tp @s ~ ~14 ~10 180 40");
@@ -189,10 +192,27 @@ public final class JobWalkthroughTest implements FabricClientGameTest {
     }
 
     /** Stands the player on the deck, optionally opens a screen, and photographs what they see with the status strip showing. */
+    /**
+     * How long the game takes to draw and tick, as wall-clock time per step, so the cost of the room and of each
+     * screen can be compared with the plain world on the same machine. The test steps one frame per tick.
+     */
+    private static void pace(ClientGameTestContext context, String label) {
+        long began = System.nanoTime();
+        context.waitTicks(40);
+        long perStep = (System.nanoTime() - began) / 40_000;
+        int[] entities = new int[2];
+        context.runOnClient(client -> {
+            if (client.level == null) return;
+            for (var entity : client.level.entitiesForRendering()) { entities[0]++; if (entity instanceof net.minecraft.world.entity.Display) entities[1]++; }
+        });
+        dev.blockagentspaces.BlockAgentSpacesMod.LOGGER.info("PACE {}: {} microseconds per frame and tick, {} entities of which {} are displays", label, perStep, entities[0], entities[1]);
+    }
+
     private static void ground(ClientGameTestContext context, TestSingleplayerContext world, String name, double x, double y, double z, float yaw, float pitch, Runnable open) {
         world.getServer().runCommand("gamemode creative @a");
         move(context, world, x, y, z, yaw, pitch);
         if (open != null) { open.run(); context.waitTicks(25); }
+        pace(context, name);
         context.takeScreenshot(name);
         if (open != null) context.setScreen(() -> null);
     }
