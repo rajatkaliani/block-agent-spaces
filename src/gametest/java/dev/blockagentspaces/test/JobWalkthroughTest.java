@@ -232,6 +232,7 @@ public final class JobWalkthroughTest implements FabricClientGameTest {
      * screen can be compared with the plain world on the same machine. The test steps one frame per tick.
      */
     private static void pace(ClientGameTestContext context, String label) {
+        dev.blockagentspaces.client.UiScreen.ownMicrosPerFrame();
         long began = System.nanoTime();
         context.waitTicks(40);
         long perStep = (System.nanoTime() - began) / 40_000;
@@ -240,7 +241,9 @@ public final class JobWalkthroughTest implements FabricClientGameTest {
             if (client.level == null) return;
             for (var entity : client.level.entitiesForRendering()) { entities[0]++; if (entity instanceof net.minecraft.world.entity.Display) entities[1]++; }
         });
-        dev.blockagentspaces.BlockAgentSpacesMod.LOGGER.info("PACE {}: {} microseconds per frame and tick, {} entities of which {} are displays", label, perStep, entities[0], entities[1]);
+        long[] own = new long[1];
+        context.runOnClient(client -> own[0] = dev.blockagentspaces.client.UiScreen.ownMicrosPerFrame());
+        dev.blockagentspaces.BlockAgentSpacesMod.LOGGER.info("PACE {}: {} microseconds per frame and tick, of which {} in our screen's own code, {} entities of which {} are displays", label, perStep, own[0], entities[0], entities[1]);
     }
 
     private static void ground(ClientGameTestContext context, TestSingleplayerContext world, String name, double x, double y, double z, float yaw, float pitch, Runnable open) {
