@@ -112,8 +112,43 @@ public final class JobWalkthroughTest implements FabricClientGameTest {
             ground(context, world, "9-night", 0, 1, 12, 180, -4);
             air(context, world, "9-night-overview", 0, 15, 21, 180, 38);
 
+            costs(context, world);
             startedByTheGame(context, world);
         }
+    }
+
+    /**
+     * Once the server has settled: what a plain stretch of this world costs to draw, what the room adds, and what
+     * one of our screens adds with and without the blurred background behind it.
+     */
+    private static void costs(ClientGameTestContext context, TestSingleplayerContext world) {
+        world.getServer().runCommand("time set noon");
+        context.waitTicks(400);
+        move(context, world, 400, 1, 400, 0, -4);
+        context.waitTicks(100);
+        pace(context, "baseline: plain flat world, far from the room");
+        move(context, world, 0, 1, 12, 180, -4);
+        context.waitTicks(100);
+        pace(context, "baseline: the room in view, no screen open");
+        context.runOnClient(client -> ClientPlayNetworking.send(new GraphPayloads.Request("")));
+        context.waitTicks(60);
+        pace(context, "graph screen open");
+        context.setScreen(() -> null);
+        context.runOnClient(client -> BlockAgentSpacesClient.openGiveWork());
+        context.waitTicks(60);
+        pace(context, "give work screen open");
+        context.setScreen(() -> null);
+        // One of the game's own screens, with its usual blur and then without, as the yardstick.
+        context.setScreen(() -> new net.minecraft.client.gui.screens.GenericMessageScreen(net.minecraft.network.chat.Component.literal("A screen of the game's own")));
+        context.waitTicks(60);
+        pace(context, "one of the game's own screens, blurred as usual");
+        int[] blur = new int[1];
+        context.runOnClient(client -> { blur[0] = client.options.menuBackgroundBlurriness().get(); client.options.menuBackgroundBlurriness().set(0); });
+        context.waitTicks(40);
+        pace(context, "one of the game's own screens, blur turned off");
+        context.setScreen(() -> null);
+        context.runOnClient(client -> client.options.menuBackgroundBlurriness().set(blur[0]));
+        context.waitTicks(20);
     }
 
     /**
@@ -163,9 +198,12 @@ public final class JobWalkthroughTest implements FabricClientGameTest {
         try (TestSingleplayerContext world = context.worldBuilder().setUseConsistentSettings(false).create()) {
             world.getConnection().waitForChunksRender();
             world.getServer().runCommand("time set noon");
+            context.waitTicks(40);
+            pace(context, "plain world, before the room is built");
             world.getServer().runCommand("execute as @p at @s run blockagents start");
             context.waitTicks(60);
             world.getConnection().waitForChunksRender();
+            pace(context, "same world, with the room built");
             context.takeScreenshot("0-ordinary-world-arrival");
             world.getServer().runCommand("gamemode spectator @a");
             world.getServer().runCommand("execute as @p at @s run tp @s ~ ~14 ~10 180 40");
@@ -189,10 +227,30 @@ public final class JobWalkthroughTest implements FabricClientGameTest {
     }
 
     /** Stands the player on the deck, optionally opens a screen, and photographs what they see with the status strip showing. */
+    /**
+     * How long the game takes to draw and tick, as wall-clock time per step, so the cost of the room and of each
+     * screen can be compared with the plain world on the same machine. The test steps one frame per tick.
+     */
+    private static void pace(ClientGameTestContext context, String label) {
+        dev.blockagentspaces.client.UiScreen.ownMicrosPerFrame();
+        long began = System.nanoTime();
+        context.waitTicks(40);
+        long perStep = (System.nanoTime() - began) / 40_000;
+        int[] entities = new int[2];
+        context.runOnClient(client -> {
+            if (client.level == null) return;
+            for (var entity : client.level.entitiesForRendering()) { entities[0]++; if (entity instanceof net.minecraft.world.entity.Display) entities[1]++; }
+        });
+        long[] own = new long[1];
+        context.runOnClient(client -> own[0] = dev.blockagentspaces.client.UiScreen.ownMicrosPerFrame());
+        dev.blockagentspaces.BlockAgentSpacesMod.LOGGER.info("PACE {}: {} microseconds per frame and tick, of which {} in our screen's own code, {} entities of which {} are displays", label, perStep, own[0], entities[0], entities[1]);
+    }
+
     private static void ground(ClientGameTestContext context, TestSingleplayerContext world, String name, double x, double y, double z, float yaw, float pitch, Runnable open) {
         world.getServer().runCommand("gamemode creative @a");
         move(context, world, x, y, z, yaw, pitch);
         if (open != null) { open.run(); context.waitTicks(25); }
+        pace(context, name);
         context.takeScreenshot(name);
         if (open != null) context.setScreen(() -> null);
     }

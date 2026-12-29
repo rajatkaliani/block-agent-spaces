@@ -47,6 +47,7 @@ TOKEN_ENVIRONMENT = "BLOCK_AGENT_SPACES_BRIDGE_TOKEN"
 TOKEN_FILE = Path("config") / "block_agent_spaces" / "bridge-token.txt"
 PLAYER = "minecraft-player"
 HEARTBEAT_SECONDS = 3.0
+HELLO_REFRESH_SECONDS = 30.0
 POLL_SECONDS = 1.0
 MAX_GRAPH_FILES = 600
 SOURCE_SUFFIXES = {".py", ".js", ".jsx", ".ts", ".tsx", ".java", ".kt", ".go", ".rs", ".rb", ".c", ".h", ".cpp", ".cs", ".swift", ".md"}
@@ -512,6 +513,8 @@ class Runner(Host):
         self.lock = threading.Lock()
         self.seen_messages: set[str] | None = None
         self.last_progress: dict[str, float] = {}
+        self.hello: dict | None = None
+        self.hello_at = 0.0
         self.threads: list[threading.Thread] = []
 
     # -- what the game is told
@@ -528,8 +531,14 @@ class Runner(Host):
 
     def heartbeat(self) -> None:
         # The folders and web address let the game turn a file or a branch into something you can click.
-        self.bridge.post("/v1/runner", {"id": "runner", "repo": self.repo.root.name, "path": str(self.repo.root), "worktrees": str(self.repo.worktrees),
-                                        "web": self.repo.web_address() if self.repo.is_repo() else "", "checks": self.checks()})
+        # Looking them up starts git three times, so the answer is kept for half a minute: a hello every three
+        # seconds should cost the computer nothing.
+        now = time.monotonic()
+        if self.hello is None or now - self.hello_at >= HELLO_REFRESH_SECONDS:
+            self.hello = {"id": "runner", "repo": self.repo.root.name, "path": str(self.repo.root), "worktrees": str(self.repo.worktrees),
+                          "web": self.repo.web_address() if self.repo.is_repo() else "", "checks": self.checks()}
+            self.hello_at = now
+        self.bridge.post("/v1/runner", self.hello)
 
     def publish_agent(self, record: AgentRecord, state: str, detail: str, task_id: str = "") -> None:
         self.bridge.post("/v1/agents", {"id": record.id, "displayName": record.name, "state": state, "provider": record.provider, "role": "developer",

@@ -23,7 +23,7 @@ final class Ui {
 
     /** Glass: dark, see-through surfaces with soft white layers on top, so depth comes from light, not from lines. */
     static final int NIGHT = 0xB80B0F18, PANEL = 0xE4141926, PANEL_LIGHT = 0x26FFFFFF, EDGE = 0x1EFFFFFF;
-    static final int SURFACE = 0x12FFFFFF, HUD = 0xCC121724, WARM = 0xD63A1D14, DIMMER = 0x66070A11;
+    static final int SURFACE = 0x12FFFFFF, HUD = 0xCC121724, WARM = 0xD63A1D14, DIMMER = 0x99070A11;
     static final int BRASS = 0xFFC9A24A, BRASS_DIM = 0xFF8A6A2A;
     static final int TEXT = 0xFFE9EEF8, DIM = 0xFF9AA6BD, FAINT = 0xFF6B7690;
     static final int AMBER = 0xFFFFB63A, ALERT = 0xFFF25C3B, VIOLET = 0xFFA88BF5, GREEN = 0xFF6FD68A, STONE = 0xFF8C909A, TEAL = 0xFF5FD0C5;
