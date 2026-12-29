@@ -132,17 +132,20 @@ public final class JobWalkthroughTest implements FabricClientGameTest {
         pace(context, "baseline: the room in view, no screen open");
         context.runOnClient(client -> ClientPlayNetworking.send(new GraphPayloads.Request("")));
         context.waitTicks(60);
-        pace(context, "graph screen open, background blurred as usual");
-        context.setScreen(() -> null);
-        int[] blur = new int[1];
-        context.runOnClient(client -> { blur[0] = client.options.menuBackgroundBlurriness().get(); client.options.menuBackgroundBlurriness().set(0); });
-        context.runOnClient(client -> ClientPlayNetworking.send(new GraphPayloads.Request("")));
-        context.waitTicks(60);
-        pace(context, "graph screen open, background blur turned off");
+        pace(context, "graph screen open");
         context.setScreen(() -> null);
         context.runOnClient(client -> BlockAgentSpacesClient.openGiveWork());
         context.waitTicks(60);
-        pace(context, "give work screen open, background blur turned off");
+        pace(context, "give work screen open");
+        context.setScreen(() -> null);
+        // One of the game's own screens, with its usual blur and then without, as the yardstick.
+        context.setScreen(() -> new net.minecraft.client.gui.screens.GenericMessageScreen(net.minecraft.network.chat.Component.literal("A screen of the game's own")));
+        context.waitTicks(60);
+        pace(context, "one of the game's own screens, blurred as usual");
+        int[] blur = new int[1];
+        context.runOnClient(client -> { blur[0] = client.options.menuBackgroundBlurriness().get(); client.options.menuBackgroundBlurriness().set(0); });
+        context.waitTicks(40);
+        pace(context, "one of the game's own screens, blur turned off");
         context.setScreen(() -> null);
         context.runOnClient(client -> client.options.menuBackgroundBlurriness().set(blur[0]));
         context.waitTicks(20);
