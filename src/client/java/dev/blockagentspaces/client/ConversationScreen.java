@@ -106,7 +106,7 @@ final class ConversationScreen extends UiScreen {
 
     @Override
     public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-        super.extractBackground(graphics, mouseX, mouseY, delta);
+        graphics.fill(0, 0, width, height, Ui.DIMMER); // a plain veil, no blur: see UiScreen
 
         int panelWidth = panelWidth();
         int panelX = (width - panelWidth) / 2;

@@ -16,11 +16,12 @@ abstract class UiScreen extends Screen {
     protected float arrived() { return Ui.ease(opened, 170f); }
 
     @Override public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float delta) {
-        super.extractBackground(g, mx, my, delta);
+        // No blur: it is a full-screen effect redrawn every frame, and on a laptop short of memory it was a third of
+        // the cost of having a screen open. A darker veil keeps the words just as readable.
         g.fill(0, 0, width, height, Ui.alpha(backdrop(), arrived()));
     }
 
-    /** The veil over the blurred world; a full-screen view asks for a darker one. */
+    /** The veil over the world; a full-screen view asks for a darker one. */
     protected int backdrop() { return Ui.DIMMER; }
 
     /** Call before drawing: while the screen is arriving, everything drawn until {@link #settle} rises into place. */
